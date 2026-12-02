@@ -193,7 +193,7 @@
   .st-entered { background: var(--st-entered-bg); color: var(--st-entered-fg); }
   .na { color: var(--muted); font-size: 12px; opacity: .6; }
 
-  .rec-btn { width: 100%; padding: 5px 4px; border-radius: 999px; font-weight: 700; font-size: 11px; cursor: pointer; border: 1px solid transparent; background: transparent; }
+  .rec-btn { position: relative; width: 100%; white-space: nowrap; padding: 5px 4px; border-radius: 999px; font-weight: 700; font-size: 11px; cursor: pointer; border: 1px solid transparent; background: transparent; }
   .rec-ready { border-color: var(--primary); color: var(--primary); }
   .rec-ready:hover { background: var(--primary); color: #fff; }
   .rec-pending { border-color: var(--warn); color: var(--warn); background: var(--warn-weak); }
@@ -202,6 +202,10 @@
   .rec-done { background: var(--ok); color: #fff; }
   .rec-scan { background: var(--warn); color: #fff; }
   .rec-ghost { background: var(--danger); color: #fff; }
+  /* Reconciled with a problem: the full word fills the pill, so the warning sign sits on its corner */
+  .rec-scan::after, .rec-ghost::after { content: '!'; position: absolute; top: -5px; right: -3px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); border: 1.5px solid currentColor; font-size: 10px; line-height: 11px; font-weight: 800; }
+  .rec-scan::after { color: var(--warn); }
+  .rec-ghost::after { color: var(--danger); }
   .mpick { display: inline-flex; gap: 6px; align-items: center; }
   .mpick .mp-sel { width: auto; padding: 7px 8px; }
   .mpick .mp-sel.compact { padding: 4px 6px; font-size: 12px; }
@@ -627,7 +631,7 @@ const ACCOUNT_TYPES = {
   other_liability: { label: 'Other Liability', group: 'liability' }
 };
 const STATUSES = [
-  { v: 'not_received',    short: 'Not Rec’d',    label: 'Not Received' },
+  { v: 'not_received',    short: 'Missing',      label: 'Missing (Not Received)' },
   { v: 'received',        short: 'Received',     label: 'Received (Pending Entry)' },
   { v: 'scanned',         short: 'Needs Entry',  label: 'Scanned (Needs Entry)' },
   { v: 'entered_no_scan', short: 'Needs Scan',   label: 'Entered (Needs Scan)' },
@@ -642,7 +646,7 @@ const typeLabel = type => (ACCOUNT_TYPES[type] || { label: type }).label;
 const CHECK_STATES = { entered: 'Entered', cleared: 'Cleared', void: 'Void' };
 
 const PAY_STATUSES = [
-  { v: 'not_received', short: 'Not Rec’d', label: 'Report not received' },
+  { v: 'not_received', short: 'Missing',   label: 'Report missing' },
   { v: 'received',     short: 'Received',  label: 'Report received' },
   { v: 'entered',      short: 'Entered',   label: 'Entered in books' },
   { v: 'tied',         short: 'Tied ✓',    label: 'Tied to bank' },
@@ -2059,13 +2063,13 @@ function overviewHTML() {
 function recCellState(acc, p) {
   if (p.reconciled) {
     const on = p.reconciled_on ? ` on ${p.reconciled_on}` : '';
-    if (docsComplete(acc, p)) return ['rec-done', '✓ Rec’d', `Reconciled${on}. Fully documented.`];
-    if (docsEntered(acc, p)) return ['rec-scan', '⚠ Rec’d', `Reconciled${on}, but a document still needs scanning.`];
-    return ['rec-ghost', '⚠ Rec’d', `Reconciled${on}, but ${acc.has_gl ? "the statement or GL isn't" : "the statement isn't"} entered!`];
+    if (docsComplete(acc, p)) return ['rec-done', 'Reconciled', `Reconciled${on}. Fully documented.`];
+    if (docsEntered(acc, p)) return ['rec-scan', 'Reconciled', `⚠ Reconciled${on}, but a document still needs scanning.`];
+    return ['rec-ghost', 'Reconciled', `⚠ Reconciled${on}, but ${acc.has_gl ? "the statement or GL isn't" : "the statement isn't"} entered!`];
   }
-  if (docsEntered(acc, p)) return ['rec-ready', 'Ready', 'Everything is entered. Click to mark reconciled.'];
-  if (docsAny(acc, p)) return ['rec-pending', 'Pending', 'Waiting on remaining entry.'];
-  return ['rec-blocked', '—', 'Nothing received yet.'];
+  if (docsEntered(acc, p)) return ['rec-ready', 'Ready', 'Not reconciled yet. Everything is entered: click to mark reconciled.'];
+  if (docsAny(acc, p)) return ['rec-pending', 'Pending', 'Not reconciled yet. Waiting on remaining entry.'];
+  return ['rec-blocked', '—', 'Not reconciled yet. Nothing received yet.'];
 }
 function inactiveWhy(acc, y, m) {
   const k = ymKey(y, m), cs = parseYM(clientStart(acc.client_id));
@@ -2259,7 +2263,7 @@ function clientHTML(clientId) {
   const ye = yearEndPending(clientId, ui.year);
   if (ye.length) {
     body += `<div class="notice"><b>Year-end: ${ui.year} isn't fully closed on these accounts yet</b><ul>${ye.map(x =>
-      `<li>${esc(x.acc.name)} — Dec ${closeDay(x.acc, ui.year, 11) + 1}–31 is on the January ${ui.year + 1} statement (currently: ${esc(statusLabel(x.jan.stmt_status).toLowerCase())}).</li>`).join('')}</ul></div>`;
+      `<li>${esc(x.acc.name)} — Dec ${closeDay(x.acc, ui.year, 11) + 1}–31 is on the January ${ui.year + 1} statement (currently: ${esc(x.jan.stmt_status === 'not_received' ? 'missing' : statusLabel(x.jan.stmt_status).toLowerCase())}).</li>`).join('')}</ul></div>`;
   }
 
   if (!accs.length) {
@@ -4484,7 +4488,7 @@ function guessType(name) {
   if (/(money market)/.test(n)) return 'money_market';
   return 'checking';
 }
-const normStatus = v => { v = String(v || '').trim().toLowerCase(); return STATUS_RANK[v] != null ? v : (STATUSES.find(s => s.label.toLowerCase() === v)?.v || 'not_received'); };
+const normStatus = v => { v = String(v || '').trim().toLowerCase(); return STATUS_RANK[v] != null ? v : (STATUSES.find(s => s.label.toLowerCase() === v || s.short.toLowerCase() === v)?.v || 'not_received'); };
 const truthy = v => /^(true|yes|y|1|x|✓)$/i.test(String(v || '').trim());
 const moneyIn = v => { const c = parseMoney(v); return Number.isNaN(c) ? null : c; };
 
