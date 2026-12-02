@@ -465,7 +465,27 @@
   .r2-list li:hover .r2-x { opacity: 1; }
   .r2-x:hover { color: var(--danger); border-color: var(--danger); }
   @media (hover: none) { .r2-x { opacity: .75; } }
+  /* Window sizes (footer toggle). Default is the plain .modal.xwide. Desktop only: phones keep the stacked layout below. */
+  .r2-sizes { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+  @media (min-width: 901px) {
+    .modal.r2-sz-compact { max-width: 900px; }
+    .r2-sz-compact .r2-wrap { grid-template-columns: 380px 1fr; }
+    .modal.r2-sz-wide { max-width: 1480px; max-height: 95vh; }
+    .r2-sz-wide .r2-wrap { grid-template-columns: minmax(440px, 1fr) minmax(560px, 820px); }
+    .modal.r2-sz-full { max-width: none; max-height: calc(100vh - 24px); height: calc(100vh - 24px); }
+    .modal-overlay:has(.r2-sz-full) { padding: 12px; }
+    .r2-sz-full .modal-body { flex: 1; }
+    .r2-sz-full .r2-wrap { grid-template-columns: minmax(440px, 1fr) minmax(480px, 860px); min-height: calc(100% + 40px); }
+    .r2-sz-wide .r2-left, .r2-sz-wide .r2-right { max-height: calc(95vh - 140px); }
+    .r2-sz-full .r2-left, .r2-sz-full .r2-right { max-height: calc(100vh - 160px); }
+  }
+  /* Full on a big screen: settings split into two columns beside the preview */
+  @media (min-width: 1500px) {
+    .r2-sz-full .r2-left { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; align-items: start; }
+    .r2-sz-full .r2-top { grid-column: 1 / -1; }
+  }
   @media (max-width: 900px) {
+    .r2-sizes { display: none; }
     .modal:has(.r2-wrap) .modal-footer { flex-wrap: wrap; justify-content: flex-end; }
     .modal-overlay:has(.r2-wrap) { padding: 6px; }
     .modal:has(.r2-wrap) { max-height: 98vh; }
@@ -494,7 +514,7 @@
     body { display: block; background: #fff !important; color: #000 !important; }
     body > *:not(#modalRoot) { display: none !important; }
     #modalRoot .modal-overlay { position: static; background: none; padding: 0; display: block; }
-    #modalRoot .modal { box-shadow: none; border: none; max-width: none; max-height: none; }
+    #modalRoot .modal { box-shadow: none; border: none; max-width: none; max-height: none; height: auto; }
     #modalRoot .modal-header, #modalRoot .modal-footer { display: none; }
     #modalRoot .modal-body { overflow: visible; padding: 0; }
     .rep-client { break-inside: avoid; border-color: #bbb; }
@@ -3586,9 +3606,19 @@ const r2FieldName = k => R2_TEXT_NAMES[k]
   || (k.startsWith('head:') ? `“${R2_SECTIONS[k.slice(5)]?.label}” heading`
   : k.startsWith('lead:') ? `“${R2_SECTIONS[k.slice(5)]?.label}” sentence`
   : k.startsWith('item:') ? `Line: ${R2_KINDS[k.split(':')[2]]?.label}` : k);
+/* Report editor window size: kept per browser, since each screen (home, work, phone) wants its own */
+const R2_SIZES = [['compact', 'Compact'], ['default', 'Default'], ['wide', 'Wide'], ['full', 'Full']];
+const r2Size = () => { const v = LS.get('rt.r2size'); return R2_SIZES.some(([k]) => k === v) ? v : 'default'; };
+function r2SetSize(v) {
+  LS.set('rt.r2size', v);
+  const m = document.querySelector('#modalRoot .modal');
+  if (m) { R2_SIZES.forEach(([k]) => m.classList.toggle(`r2-sz-${k}`, k === v)); m.querySelectorAll('[data-r2size]').forEach(b => b.classList.toggle('on', b.dataset.r2size === v)); }
+}
 const R2_DATE_FMTS = {
   long: d => d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
   short: d => d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }),
+  monthDay: d => d.toLocaleDateString('en-US', { month: 'long', day: 'numeric' }),
+  monthDayShort: d => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
   numeric: d => `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())}/${d.getFullYear()}`,
   iso: d => isoDate(d)
 };
@@ -3932,7 +3962,7 @@ function r2Render() {
       </div></div>`).join('');
   openModal({
     title: c ? `Report · ${c.name}` : `Report · ${st.clientIds.length} clients`,
-    size: 'xwide',
+    size: `xwide r2-sz-${r2Size()}`,
     keepScroll: !!$('r2Left'),
     body: `<div class="r2-wrap">
       <div class="r2-left rp-controls" id="r2Left">
@@ -3948,10 +3978,11 @@ function r2Render() {
             <button class="btn sm ${c ? 'save-outline' : 'save-solid'}" data-action="r2-save" data-to="template" id="r2SaveTpl" title="Changes the letter for every client using this template">Save to template</button></div>
           ${st.single ? '' : `<label class="check r2-chk"><input type="checkbox" id="r2SkipEmpty" ${st.skipEmpty ? 'checked' : ''}> Skip clients with nothing outstanding</label>`}
         </div>
+        <div class="r2-col">
         <details class="r2-acc" open><summary>🏷️ Header</summary><div class="r2-acc-body">
           ${chk('opt:lhOn', '<b>Letterhead</b>')}
           <div class="r2-2col"><div><label class="lbl">Arrangement</label>${segBtns('opt:align', [['split', 'Split'], ['left', 'Stacked'], ['center', 'Centered']])}</div>
-            <div><label class="lbl">Date format <span class="r2-dot" data-r2tag="opt:dateFmt"></span></label><select class="input" data-r2="opt:dateFmt">${Object.entries(R2_DATE_FMTS).map(([k, f]) => `<option value="${k}" ${v['opt:dateFmt'] === k ? 'selected' : ''}>${esc(f(new Date()))}</option>`).join('')}</select></div></div>
+            <div><label class="lbl">Date format <span class="r2-dot" data-r2tag="opt:dateFmt"></span></label><select class="input" data-r2="opt:dateFmt">${Object.entries(R2_DATE_FMTS).map(([k, f]) => `<option value="${k}" ${v['opt:dateFmt'] === k ? 'selected' : ''}>${esc(f(new Date()))}${k.startsWith('monthDay') ? ' (no year)' : ''}</option>`).join('')}</select></div></div>
           <div class="r2-2col">${field('hdr.left', 'Main block', ta('hdr.left'))}${field('hdr.right', 'Side block', ta('hdr.right'))}</div>
           <div class="hint">First line of the main block prints bold. Logo: ${getSetting('report_logo', '') ? '<b>set</b> · <button class="link" data-action="r2-logo-remove">remove</button>' : 'none'} · <label class="link" style="cursor:pointer">${getSetting('report_logo', '') ? 'change' : 'add'} logo<input type="file" accept="image/*" id="r2Logo" hidden></label> (applies to every letter)</div>
           ${chk('opt:recOn', '<b>Recipient block</b>')}${field('hdr.recipient', 'Address lines', ta('hdr.recipient'))}
@@ -3960,12 +3991,14 @@ function r2Render() {
         <details class="r2-acc" open><summary>✉️ Letter</summary><div class="r2-acc-body">
           ${field('title', 'Title', inp('title'))}${field('intro', 'Opening', ta('intro', 5))}${field('closing', 'Closing', ta('closing', 4))}
         </div></details>
+        </div><div class="r2-col">
         <details class="r2-acc" open><summary>📋 Sections <span class="muted" style="font-weight:400;font-size:12px">drag ⠿ or ↑ ↓ to reorder</span></summary><div class="r2-acc-body" id="r2Cards">${secCards}</div></details>
         <details class="r2-acc"><summary>🧩 Snippets</summary><div class="r2-acc-body">
           ${field('snip.pastDue', '<code>{pastDue}</code> — added only to late items', inp('snip.pastDue'))}
           ${field('snip.last4', '<code>{last4}</code> — how account numbers appear (use <code>{digits}</code>)', inp('snip.last4'))}
           <div class="hint">Leave a snippet empty to hide it everywhere.</div></div></details>
         <details class="r2-acc"><summary>🔤 Variables <span class="muted" style="font-weight:400;font-size:12px">click to insert</span></summary><div class="r2-acc-body" id="r2Vars"></div></details>
+        </div>
       </div>
       <div class="r2-right">
         <div class="r2-bar">Preview · click a line to edit it · hover a line and press ✕ to leave it out of this letter · type <b>{</b> in any box for variables</div>
@@ -3974,7 +4007,8 @@ function r2Render() {
       </div>
     </div>
     <div class="r2-pop" id="r2Pop"><input class="input" id="r2PopSearch" placeholder="Search variables…"><div id="r2PopList"></div></div>`,
-    footer: `<span class="pill" style="background:var(--warn-weak);color:var(--warn)">Beta</span><button class="btn ghost" data-action="r2-legacy">Use legacy report</button><span class="spacer"></span>
+    footer: `<span class="pill" style="background:var(--warn-weak);color:var(--warn)">Beta</span><button class="btn ghost" data-action="r2-legacy">Use legacy report</button>
+      <span class="r2-sizes" title="Window size (remembered on this device)"><span class="muted">Size</span><span class="seg r2-seg">${R2_SIZES.map(([k, l]) => `<button data-action="r2-size" data-r2size="${k}" class="${r2Size() === k ? 'on' : ''}">${l}</button>`).join('')}</span></span><span class="spacer"></span>
       <button class="btn" data-action="modal-close">Close</button><button class="btn" data-action="r2-email">📋 Copy for email</button><button class="btn primary" data-action="print">🖨️ Print</button>`,
     onMount: r2Mount
   });
@@ -4814,6 +4848,7 @@ async function handleAction(action, el, ev) {
     case 'report-client': return (betaOn() ? report2Modal : reportModal)([ui.clientId]);
     case 'r2-legacy': { const ids = ui.modal.clientIds; if (!userCloseModal()) return; return reportModal(ids); }
     case 'r2-save': return r2Save(el.dataset.to);
+    case 'r2-size': return r2SetSize(el.dataset.r2size);
     case 'r2-make-default': return r2MakeDefault();
     case 'r2-email': return r2EmailModal();
     case 'r2-email-back': return r2Back(ui.modal.back);
