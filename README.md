@@ -20,7 +20,7 @@ It runs two ways:
 
 ## Quick start (your own computer)
 
-Requires Python 3.9 or newer. No packages to install.
+Requires Python 3.10 or newer (3.9 still works but is no longer tested). No packages to install.
 
 ```bash
 git clone https://github.com/ItsAloof/bookkeeeping-tracker.git
