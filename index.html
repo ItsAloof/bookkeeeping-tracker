@@ -2547,7 +2547,7 @@ function clientModal(clientId = null) {
         </div>
         <div class="row3">
           <div class="field"><label>First name <code>{contactFirst}</code></label><input class="input" id="fContactFirst" value="${esc(clientReportPrefs(c).contactFirst || '')}" placeholder="from contact name"></div>
-          <div class="field"><label>Salutation <code>{salutation}</code></label><input class="input" id="fSalutation" value="${esc(clientReportPrefs(c).salutation || '')}" placeholder="Dear {first name},"></div>
+          <div class="field"><label>Greeting for this client <code>{salutation}</code></label><input class="input" id="fSalutation" value="${esc(clientReportPrefs(c).salutation || '')}" placeholder="${esc(reportProfile().greeting || R2_DEFAULT_GREETING)}" title="Leave empty to use your default greeting from Settings. Variables like {contactFirst} work here."></div>
           <div class="field"><label>Phone <code>{contactPhone}</code></label><input class="input" id="fContactPhone" value="${esc(clientReportPrefs(c).contactPhone || '')}"></div>
         </div>
         <div class="row2">
@@ -3211,6 +3211,8 @@ function settingsModal() {
         <div class="field"><label>Address <code>{firmAddress}</code></label><textarea class="input" id="setAddress" rows="3">${esc(reportProfile().firmAddress || '')}</textarea></div>
         <div class="field"><label>Signature <code>{signature}</code></label><textarea class="input" id="setSignature" rows="3" placeholder="Sincerely,&#10;Your name&#10;Firm">${esc(reportProfile().signature || '')}</textarea></div>
       </div>
+      <div class="field"><label>Default greeting <code>{salutation}</code></label><input class="input" id="setGreeting" value="${esc(reportProfile().greeting || '')}" placeholder="${esc(R2_DEFAULT_GREETING)}">
+        <div class="hint">How letters open for every client, e.g. <code>Hello {contactFirst},</code> — <code>{contactFirst}</code> is the first name, <code>{contact}</code> the full contact name (both fall back to the client name). A client can have its own in ✏️ Edit client.</div></div>
       <div class="section-title">Beta</div>
       <label class="check"><input type="checkbox" id="setBeta" ${betaOn() ? 'checked' : ''}> <b>Try beta features</b> — the new report editor (header, line templates, snippets, Copy for email, templates)</label>
       <div class="hint" style="margin-bottom:10px">The current report stays available: the beta editor has a “Use legacy report” button, and turning this off brings it back everywhere. Neither changes the other’s saved wording.</div>
@@ -3694,18 +3696,20 @@ function r2LetterVars(c, year, through, values, itemCount) {
   const now = new Date();
   const respond = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (parseInt(prof.respondDays, 10) || 10));
   const signature = prof.signature || ['Sincerely,', prof.preparer, prof.firm].filter(Boolean).join('\n');
-  return {
+  const vars = {
     client: c.name, contact: contact || c.name, contactFirst: first || c.name, contactParen: contact ? ` (${contact})` : '',
-    salutation: cp.salutation || `Dear ${first || contact || c.name},`,
     contactEmail: cp.contactEmail || '', contactPhone: cp.contactPhone || '', contactAddress: cp.contactAddress || '',
     date: fmt(now), month: MONTHS_LONG[Math.max(0, through)], year: String(year),
     throughDate: fmt(new Date(year, through + 1, 0)), respondBy: fmt(respond), itemCount: String(itemCount),
     preparer: prof.preparer || '', firm: prof.firm || '', firmPhone: prof.firmPhone || '', firmEmail: prof.firmEmail || '',
     firmAddress: prof.firmAddress || '', firmContact: prof.contact || '', signature
   };
+  vars.salutation = (cp.salutation || prof.greeting || R2_DEFAULT_GREETING).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+  return vars;
 }
+const R2_DEFAULT_GREETING = 'Dear {contactFirst},';
 const R2_VAR_HELP = {
-  client: 'Client name', contact: 'Contact name (Edit client)', contactFirst: 'Contact first name', salutation: 'e.g. “Dear Tony,” (Edit client)',
+  client: 'Client name', contact: 'Contact name (Edit client)', contactFirst: 'Contact first name', salutation: 'Greeting line — your default in Settings, or the client’s own in Edit client',
   contactEmail: 'Contact email', contactPhone: 'Contact phone', contactAddress: 'Mailing address (multi-line)', contactParen: '“ (Tony)” or nothing',
   date: 'Today, in the header date format', month: 'The report’s “through” month', year: 'Report year', throughDate: 'Last day of the “through” month',
   respondBy: 'Today + your reply window (Settings)', itemCount: 'Items in this letter', preparer: 'Your name (Settings)', firm: 'Firm name',
@@ -4695,7 +4699,8 @@ async function handleAction(action, el, ev) {
       const v = parseInt($('setStale').value, 10);
       const prof = { ...reportProfile(), preparer: $('setPreparer').value.trim(), firm: $('setFirm').value.trim(), contact: $('setContact').value.trim(),
         firmPhone: $('setPhone').value.trim(), firmEmail: $('setEmail').value.trim(), firmAddress: $('setAddress').value.trim(),
-        signature: $('setSignature').value.replace(/\s+$/, ''), respondDays: parseInt($('setRespond').value, 10) || 10 };
+        signature: $('setSignature').value.replace(/\s+$/, ''), respondDays: parseInt($('setRespond').value, 10) || 10,
+        greeting: $('setGreeting').value.trim() };
       const beta = $('setBeta').checked ? '1' : '0';
       closeModal();
       mutate('Change settings', () => { if (v >= 1) setSetting('stale_months', v); setSetting('report_profile', JSON.stringify(prof)); setSetting('beta', beta); });
