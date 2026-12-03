@@ -202,6 +202,12 @@
   .rec-done { background: var(--ok); color: #fff; }
   .rec-scan { background: var(--warn); color: #fff; }
   .rec-ghost { background: var(--danger); color: #fff; }
+  .rec-prov { background: var(--warn); color: #fff; }
+  .rec-review { background: var(--ok); color: #fff; }
+  .rec-prov::after, .rec-review::after { position: absolute; top: -5px; right: -3px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); border: 1.5px solid currentColor; font-size: 10px; line-height: 11px; font-weight: 800; }
+  .rec-prov::after { content: '?'; color: var(--warn); }
+  .rec-review::after { content: '↻'; color: var(--primary); }
+  .no-gl-toggle { margin: 10px 0 0; font-size: 13px; }
   /* Reconciled with a problem: the full word fills the pill, so the warning sign sits on its corner */
   .rec-scan::after, .rec-ghost::after { content: '!'; position: absolute; top: -5px; right: -3px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); border: 1.5px solid currentColor; font-size: 10px; line-height: 11px; font-weight: 800; }
   .rec-scan::after { color: var(--warn); }
@@ -611,7 +617,7 @@ const SQLJS_CDNS = [
   `https://cdnjs.cloudflare.com/ajax/libs/sql.js/${SQLJS_VERSION}/`,
   `https://cdn.jsdelivr.net/npm/sql.js@${SQLJS_VERSION}/dist/`
 ];
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const MONTHS_LONG = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const WEEKDAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
@@ -698,6 +704,8 @@ CREATE TABLE IF NOT EXISTS periods (
   gl_bal INTEGER,                    -- cents, books ending balance
   note TEXT NOT NULL DEFAULT '',
   skipped INTEGER NOT NULL DEFAULT 0, -- 1 = no activity this month: ignored by progress, reports and overdue
+  rec_basis TEXT,                    -- NULL = normal; 'bank' = reconciled from the bank statement while the GL wasn't entered;
+                                     -- 'bank_ok' = same, then confirmed all set (no open items, client questions answered)
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (account_id, year, month)
 );
@@ -757,6 +765,12 @@ CREATE TABLE IF NOT EXISTS payroll_years (
   w3 INTEGER NOT NULL DEFAULT 0,
   w3_tied INTEGER NOT NULL DEFAULT 0,
   note TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (client_id, year)
+);
+CREATE TABLE IF NOT EXISTS client_years (
+  client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+  year INTEGER NOT NULL,
+  no_gl INTEGER NOT NULL DEFAULT 0,         -- 1 = no GL this year: months reconcile off the bank statement alone
   PRIMARY KEY (client_id, year)
 );
 CREATE INDEX IF NOT EXISTS idx_accounts_client ON accounts(client_id);
@@ -946,6 +960,7 @@ function migrate() {
   ensureColumn('periods', 'skipped', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('clients', 'start_ym', 'TEXT');
   ensureColumn('payroll_quarters', 'skipped', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('periods', 'rec_basis', 'TEXT');
   for (const t of ['clients', 'accounts', 'check_series', 'payroll_setup']) {
     const key = t === 'payroll_setup' ? 'client_id' : 'id';
     q(`SELECT ${key} AS k FROM ${t} WHERE uuid IS NULL`).forEach(r => run(`UPDATE ${t} SET uuid = ? WHERE ${key} = ?`, [uuid(), r.k]));
@@ -1009,7 +1024,7 @@ function deleteAccountCascade(accId) {
 }
 function deleteClientCascade(cid) {
   q('SELECT id FROM accounts WHERE client_id = ?', [cid]).forEach(a => deleteAccountCascade(a.id));
-  for (const t of ['payroll_runs', 'payroll_quarters', 'payroll_years', 'payroll_setup']) run(`DELETE FROM ${t} WHERE client_id = ?`, [cid]);
+  for (const t of ['payroll_runs', 'payroll_quarters', 'payroll_years', 'payroll_setup', 'client_years']) run(`DELETE FROM ${t} WHERE client_id = ?`, [cid]);
   const u = one('SELECT uuid FROM clients WHERE id = ?', [cid]);
   if (u) run('DELETE FROM settings WHERE key = ?', [`client_report:${u.uuid}`]);
   run('DELETE FROM clients WHERE id = ?', [cid]);
@@ -1478,11 +1493,27 @@ function cutoffMonth(year, mode = progressMode()) {
 const reportCutoff = year => cutoffMonth(year, 'ytd');
 
 /* Client "tracking starts" month, cached because isActiveMonth runs constantly */
-let _clientStart = null;
-function resetCaches() { _clientStart = null; }
+let _clientStart = null, _noGl = null;
+function resetCaches() { _clientStart = null; _noGl = null; }
 function clientStart(cid) {
   if (!_clientStart) { _clientStart = new Map(); q('SELECT id, start_ym FROM clients').forEach(r => _clientStart.set(r.id, r.start_ym || null)); }
   return _clientStart.get(cid) || null;
+}
+/* "No GL" years: the client keeps no general ledger that year (e.g. bank statements with notes instead).
+   The GL row disappears for the year and months reconcile off the bank statement alone. */
+function isNoGlYear(cid, year) {
+  if (!_noGl) { _noGl = new Set(); q('SELECT client_id, year FROM client_years WHERE no_gl = 1').forEach(r => _noGl.add(`${r.client_id}:${r.year}`)); }
+  return _noGl.has(`${cid}:${year}`);
+}
+function setNoGlYear(cid, year, on) {
+  run(`INSERT INTO client_years (client_id, year, no_gl) VALUES (?,?,?)
+       ON CONFLICT(client_id, year) DO UPDATE SET no_gl = excluded.no_gl`, [cid, year, on ? 1 : 0]);
+  _noGl = null;
+}
+/** The account as it applies to one year: has_gl is off in the client's "No GL" years. Never save this copy back. */
+function yearAcc(acc, year) {
+  if (!acc.has_gl || !isNoGlYear(acc.client_id, year)) return acc;
+  return { ...acc, has_gl: 0, no_gl_year: 1 };
 }
 /** Is this account expected to have activity in this month? (account open/closed + client start) */
 function isActiveMonth(acc, year, m) {
@@ -1501,7 +1532,7 @@ function getAccounts(clientId) {
   return q('SELECT * FROM accounts WHERE client_id = ? ORDER BY sort_order, name COLLATE NOCASE', [clientId])
     .sort((a, b) => (groupOf(a.type) === groupOf(b.type) ? 0 : groupOf(a.type) === 'bank' ? -1 : 1));
 }
-const DEFAULT_PERIOD = { stmt_status: 'not_received', gl_status: 'not_received', reconciled: 0, reconciled_on: null, begin_bal: null, end_bal: null, gl_bal: null, note: '', skipped: 0 };
+const DEFAULT_PERIOD = { stmt_status: 'not_received', gl_status: 'not_received', reconciled: 0, reconciled_on: null, begin_bal: null, end_bal: null, gl_bal: null, note: '', skipped: 0, rec_basis: null };
 /** Map "accountId:month" -> period row for the year. Also carries December of the prior year as month -1. */
 function periodMap(year, clientId = null) {
   const sql = clientId == null
@@ -1522,20 +1553,44 @@ function setPeriod(accId, year, month, patch) {
   if ('reconciled' in patch) next.reconciled_on = !patch.reconciled ? null
     : 'reconciled_on' in patch ? patch.reconciled_on
     : cur.reconciled ? cur.reconciled_on : todayISO();
-  run(`INSERT INTO periods (account_id, year, month, stmt_status, gl_status, reconciled, reconciled_on, begin_bal, end_bal, gl_bal, note, skipped, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?, datetime('now'))
+  // Remember when a month was reconciled while its GL was expected but not entered, so it can be confirmed
+  // or reviewed later. Unmarking clears it.
+  if (!next.reconciled) next.rec_basis = null;
+  else if (!cur.reconciled && !('rec_basis' in patch)) {
+    const acc = one('SELECT client_id, has_gl FROM accounts WHERE id = ?', [accId]);
+    next.rec_basis = acc && yearAcc(acc, year).has_gl && !isEntered(next.gl_status) ? 'bank' : null;
+  }
+  run(`INSERT INTO periods (account_id, year, month, stmt_status, gl_status, reconciled, reconciled_on, begin_bal, end_bal, gl_bal, note, skipped, rec_basis, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?, datetime('now'))
        ON CONFLICT(account_id, year, month) DO UPDATE SET
          stmt_status = excluded.stmt_status, gl_status = excluded.gl_status, reconciled = excluded.reconciled,
          reconciled_on = excluded.reconciled_on, begin_bal = excluded.begin_bal, end_bal = excluded.end_bal,
-         gl_bal = excluded.gl_bal, note = excluded.note, skipped = excluded.skipped, updated_at = excluded.updated_at`,
+         gl_bal = excluded.gl_bal, note = excluded.note, skipped = excluded.skipped, rec_basis = excluded.rec_basis, updated_at = excluded.updated_at`,
     [accId, year, month, next.stmt_status, next.gl_status, next.reconciled ? 1 : 0, next.reconciled_on,
-     next.begin_bal, next.end_bal, next.gl_bal, next.note || '', next.skipped ? 1 : 0]);
+     next.begin_bal, next.end_bal, next.gl_bal, next.note || '', next.skipped ? 1 : 0, next.rec_basis || null]);
 }
 
 /* Readiness depends on which documents the account uses */
 const docsEntered = (acc, p) => isEntered(p.stmt_status) && (!acc.has_gl || isEntered(p.gl_status));
 const docsComplete = (acc, p) => p.stmt_status === 'entered' && (!acc.has_gl || p.gl_status === 'entered');
 const docsAny = (acc, p) => p.stmt_status !== 'not_received' || (acc.has_gl && p.gl_status !== 'not_received');
+/** What a month's Reconciled cell means (pass the yearAcc() copy of the account):
+    open    not reconciled
+    done    reconciled and fully documented (green)
+    scan    reconciled, a document still needs scanning (amber !)
+    prov    reconciled off the bank statement while the GL isn't in: provisional until confirmed all set (amber ?)
+    review  reconciled before the GL was entered, and the GL has since come in (green ↻)
+    ghost   reconciled without the statement entered (red !) */
+function recKind(acc, p) {
+  if (!p.reconciled) return 'open';
+  if (!isEntered(p.stmt_status)) return 'ghost';
+  if (acc.has_gl && !isEntered(p.gl_status)) {
+    if (p.rec_basis !== 'bank_ok') return 'prov';
+    return p.stmt_status === 'entered' ? 'done' : 'scan';
+  }
+  if (acc.has_gl && (p.rec_basis === 'bank' || p.rec_basis === 'bank_ok')) return 'review';
+  return docsComplete(acc, p) ? 'done' : 'scan';
+}
 
 /* Statement closing dates */
 function closeDay(acc, y, m) {
@@ -1573,14 +1628,17 @@ function balanceInfo(acc, map, m) {
 
 /** Per-account stats for a year. Progress counts months up to the cutoff; problems count all months. */
 function accountStats(acc, map, year) {
-  const s = { total: 0, rec: 0, ready: 0, issues: 0, overdue: 0, thru: -1 };
+  acc = yearAcc(acc, year);
+  const s = { total: 0, rec: 0, ready: 0, issues: 0, overdue: 0, confirm: 0, thru: -1 };
   let prevRec = null, unbroken = true;
   for (let m = 0; m < 12; m++) {
     if (!isActiveMonth(acc, year, m)) continue;
     const p = getP(map, acc.id, m);
     if (p.skipped) { if (unbroken) s.thru = m; continue; }   // no activity: doesn't count either way
     const entered = docsEntered(acc, p);
-    if (p.reconciled && !docsComplete(acc, p)) s.issues++;
+    const kind = recKind(acc, p);
+    if (kind === 'ghost' || kind === 'scan') s.issues++;
+    else if (kind === 'prov' || kind === 'review') s.confirm++;
     if (prevRec === false && p.reconciled) s.issues++;
     const b = balanceInfo(acc, map, m);
     if (b.chainBreak) s.issues++;
@@ -1596,8 +1654,8 @@ function accountStats(acc, map, year) {
   return s;
 }
 function sumStats(list) {
-  return list.reduce((a, s) => ({ total: a.total + s.total, rec: a.rec + s.rec, ready: a.ready + s.ready, issues: a.issues + s.issues, overdue: a.overdue + (s.overdue || 0) }),
-    { total: 0, rec: 0, ready: 0, issues: 0, overdue: 0 });
+  return list.reduce((a, s) => ({ total: a.total + s.total, rec: a.rec + s.rec, ready: a.ready + s.ready, issues: a.issues + s.issues, overdue: a.overdue + (s.overdue || 0), confirm: a.confirm + (s.confirm || 0) }),
+    { total: 0, rec: 0, ready: 0, issues: 0, overdue: 0, confirm: 0 });
 }
 /** Accounts whose late-December activity is on next year's January statement, which isn't entered yet. */
 function yearEndPending(clientId, year) {
@@ -2063,11 +2121,19 @@ function overviewHTML() {
 function recCellState(acc, p) {
   if (p.reconciled) {
     const on = p.reconciled_on ? ` on ${p.reconciled_on}` : '';
-    if (docsComplete(acc, p)) return ['rec-done', 'Reconciled', `Reconciled${on}. Fully documented.`];
-    if (docsEntered(acc, p)) return ['rec-scan', 'Reconciled', `⚠ Reconciled${on}, but a document still needs scanning.`];
-    return ['rec-ghost', 'Reconciled', `⚠ Reconciled${on}, but ${acc.has_gl ? "the statement or GL isn't" : "the statement isn't"} entered!`];
+    switch (recKind(acc, p)) {
+      case 'done':
+        if (acc.no_gl_year) return ['rec-done', 'Reconciled', `Reconciled${on} from the bank statement. No GL this year.`];
+        if (acc.has_gl && p.rec_basis === 'bank_ok') return ['rec-done', 'Reconciled', `Reconciled${on} from the bank statement and confirmed all set. The GL isn't entered.`];
+        return ['rec-done', 'Reconciled', `Reconciled${on}. Fully documented.`];
+      case 'scan': return ['rec-scan', 'Reconciled', `⚠ Reconciled${on}, but a document still needs scanning.`];
+      case 'prov': return ['rec-prov', 'Reconciled', `Reconciled${on} from the bank statement, but the GL isn't in yet. Classifications are provisional and there may be open items or client questions.\nClick to confirm the month is all set.`];
+      case 'review': return ['rec-review', 'Reconciled', `Reconciled${on} from the bank statement before the GL was entered. The GL is in now: click to mark the month reviewed.`];
+      default: return ['rec-ghost', 'Reconciled', `⚠ Reconciled${on}, but the statement isn't entered!`];
+    }
   }
   if (docsEntered(acc, p)) return ['rec-ready', 'Ready', 'Not reconciled yet. Everything is entered: click to mark reconciled.'];
+  if (acc.has_gl && isEntered(p.stmt_status)) return ['rec-pending', 'Pending', "Not reconciled yet. The statement is entered but the GL isn't.\nClick to reconcile off the bank statement now: it shows amber until you confirm the month is all set."];
   if (docsAny(acc, p)) return ['rec-pending', 'Pending', 'Not reconciled yet. Waiting on remaining entry.'];
   return ['rec-blocked', '—', 'Not reconciled yet. Nothing received yet.'];
 }
@@ -2084,13 +2150,14 @@ function statusSelect(accId, m, field, val, extraTitle = '') {
 }
 
 function accountCardHTML(acc, map) {
-  const grp = groupOf(acc.type);
   const y = ui.year;
+  acc = yearAcc(acc, y);
+  const grp = groupOf(acc.type);
   const s = accountStats(acc, map, y);
   const cur = y === TODAY_YEAR ? TODAY_MONTH : -1;
   const today = m => (m === cur ? ' today' : '');
   const meta = [acc.institution, acc.last4 ? `••${acc.last4}` : '', acc.closing_day ? `closes on the ${ordinal(acc.closing_day)}` : '',
-    acc.opened ? `from ${fmtYM(acc.opened)}` : '', acc.closed ? `closed ${fmtYM(acc.closed)}` : '', acc.has_gl ? '' : 'no GL'].filter(Boolean).join(' · ');
+    acc.opened ? `from ${fmtYM(acc.opened)}` : '', acc.closed ? `closed ${fmtYM(acc.closed)}` : '', acc.no_gl_year ? `no GL in ${y}` : acc.has_gl ? '' : 'no GL'].filter(Boolean).join(' · ');
   const anyActive = MONTHS.some((_, m) => isActiveMonth(acc, y, m));
 
   let grid = `<div class="acc-grid"><div class="rl mh"><span title="Click a month for balances and notes">Month ▸ details</span></div>`;
@@ -2144,6 +2211,7 @@ function accountCardHTML(acc, map) {
       ${meta ? `<span class="acc-meta">${esc(meta)}</span>` : ''}
       ${s.overdue ? `<span class="pill due">${s.overdue} overdue</span>` : ''}
       ${s.issues ? `<span class="pill issue">${s.issues} problem${s.issues > 1 ? 's' : ''}</span>` : ''}
+      ${s.confirm ? `<span class="pill due" title="Months reconciled from the bank statement that still need confirming or reviewing against the GL">${s.confirm} to confirm</span>` : ''}
       <span style="margin-left:6px">${progressHTML(s)}</span>
       <div class="acc-actions">
         <button class="btn sm" data-action="fill" data-acc="${acc.id}" title="Update a range of months at once">⚡ Bulk update</button>
@@ -2286,7 +2354,8 @@ function clientHTML(clientId) {
         ${c.notes ? `<div class="client-notes">${esc(c.notes)}</div>` : ''}
         ${c.start_ym ? `<div class="client-notes">Tracking starts ${esc(fmtYM(c.start_ym))}</div>` : ''}
         <div style="margin-top:10px">${progressHTML(s, 'lg')}</div>
-        <div class="legend">${STATUSES.map(st => `<span><i class="st-${st.v}"></i>${esc(st.label)}</span>`).join('')}<span><i style="box-shadow:0 0 0 2px var(--danger)"></i>Overdue</span></div>
+        <div class="legend">${STATUSES.map(st => `<span><i class="st-${st.v}"></i>${esc(st.label)}</span>`).join('')}<span><i style="box-shadow:0 0 0 2px var(--danger)"></i>Overdue</span><span><i style="background:var(--warn)"></i>Reconciled ? = GL not in yet</span></div>
+        ${accs.some(a => a.has_gl) ? `<label class="check no-gl-toggle" title="Turn on when the client keeps no general ledger this year (for example, bank statements with notes). The GL row is hidden for ${ui.year} and months reconcile off the bank statement alone. GL entries already made are kept and come back if you turn this off."><input type="checkbox" data-action="no-gl-year" ${isNoGlYear(clientId, ui.year) ? 'checked' : ''}> No GL for ${ui.year} <span class="muted">· reconcile off bank statements alone</span></label>` : ''}
       </div>
       <div class="client-actions">
         <button class="btn primary" data-action="acc-new">＋ Add account</button>
@@ -2691,8 +2760,8 @@ function saveAccountFromModal(clientId, accId) {
 
 /* ---------- Month detail (balances & notes) ---------- */
 function monthModal(accId, m) {
-  const acc = one('SELECT * FROM accounts WHERE id = ?', [accId]);
   const y = ui.year;
+  const acc = yearAcc(one('SELECT * FROM accounts WHERE id = ?', [accId]), y);
   const map = periodMap(y, acc.client_id);
   const p = getP(map, accId, m);
   const b = balanceInfo(acc, map, m);
@@ -2748,7 +2817,7 @@ function monthModal(accId, m) {
   });
 }
 function saveMonthFromModal(accId, m, thenOpen = null) {
-  const acc = one('SELECT * FROM accounts WHERE id = ?', [accId]);
+  const acc = yearAcc(one('SELECT * FROM accounts WHERE id = ?', [accId]), ui.year);
   const begin = parseMoney($('mBegin').value), end = parseMoney($('mEnd').value);
   const glb = $('mGlBal') ? parseMoney($('mGlBal').value) : null;
   if ([begin, end, glb].some(Number.isNaN)) return toast('One of the amounts isn’t a valid number.');
@@ -2761,9 +2830,32 @@ function saveMonthFromModal(accId, m, thenOpen = null) {
   if (thenOpen != null) monthModal(accId, thenOpen);
 }
 
+/* ---------- Confirm a month reconciled off the bank statement ---------- */
+function recConfirmModal(accId, m) {
+  const y = ui.year;
+  const acc = yearAcc(one('SELECT * FROM accounts WHERE id = ?', [accId]), y);
+  const p = getPeriod(accId, y, m);
+  const review = recKind(acc, p) === 'review';
+  const on = p.reconciled_on ? ` on ${esc(p.reconciled_on)}` : '';
+  ui.modal = null;
+  openModal({
+    title: `${acc.name} · ${MONTHS_LONG[m]} ${y}`,
+    body: (review
+      ? `<p style="margin-top:0">Reconciled${on} from the bank statement before the GL was entered. The GL is in now (${esc(statusLabel(p.gl_status).toLowerCase())}).</p>
+         <p>Check the month against the GL, then mark it reviewed.</p>`
+      : `<p style="margin-top:0">Reconciled${on} from the bank statement, but the GL isn't in yet (${esc(p.gl_status === 'not_received' ? 'missing' : statusLabel(p.gl_status).toLowerCase())}). Until it's confirmed, classifications are provisional.</p>
+         <p>Mark it <b>all set</b> once there are no open items and the client's questions are answered. It turns green.</p>`)
+      + `<div class="field" style="margin-top:12px"><label>Note <span class="muted">(optional)</span></label><textarea class="input" id="rcNote" placeholder="e.g. Waiting on the client about a transfer">${esc(p.note)}</textarea></div>`,
+    footer: `<button class="btn ghost danger" data-action="rec-unmark" data-acc="${accId}" data-m="${m}">Unmark reconciled</button>
+      <span class="spacer"></span>
+      <button class="btn" data-action="modal-close">Cancel</button>
+      <button class="btn primary" data-action="rec-confirm" data-acc="${accId}" data-m="${m}">${review ? '✓ Reviewed' : '✓ All set'}</button>`
+  });
+}
+
 /* ---------- Bulk update (statement/GL range) ---------- */
 function fillModal(accId) {
-  const a = one('SELECT * FROM accounts WHERE id = ?', [accId]);
+  const a = yearAcc(one('SELECT * FROM accounts WHERE id = ?', [accId]), ui.year);
   const def = Math.max(0, cutoffMonth(ui.year, 'ytd'));
   const opts = sel => STATUSES.map(s => `<option value="${s.v}" ${s.v === sel ? 'selected' : ''}>${s.label}</option>`).join('');
   ui.modal = null;
@@ -2796,7 +2888,7 @@ function fillModal(accId) {
   });
 }
 function applyFill(accId) {
-  const a = one('SELECT * FROM accounts WHERE id = ?', [accId]);
+  const a = yearAcc(one('SELECT * FROM accounts WHERE id = ?', [accId]), ui.year);
   let from = +$('bFrom').value, to = +$('bTo').value;
   if (from > to) [from, to] = [to, from];
   const stmtOn = $('bStmtOn').checked, glOn = !!a.has_gl && $('bGlOn').checked;
@@ -3323,7 +3415,7 @@ function collectReport(cid, year, through) {
   const c = one('SELECT * FROM clients WHERE id = ?', [cid]);
   const map = periodMap(year, cid);
   const tISO = todayISO();
-  const accounts = getAccounts(cid).map(acc => {
+  const accounts = getAccounts(cid).map(acc => yearAcc(acc, year)).map(acc => {
     const r = { acc, grp: groupOf(acc.type), missing: [], received: [], ready: [], problems: [], gaps: [], stale: [] };
     let prev = null;
     for (let m = 0; m < 12; m++) {
@@ -3336,8 +3428,9 @@ function collectReport(cid, year, through) {
       if (b.chainBreak) r.problems.push(`${MONTHS[m]}: beginning balance ${fmtMoney(p.begin_bal)} doesn't match the prior ending ${fmtMoney(b.carried)}`);
       if (b.diff) r.problems.push(`${MONTHS[m]}: statement ${fmtMoney(p.end_bal)} vs books ${fmtMoney(p.gl_bal)}, off by ${fmtMoney(b.diff)}`);
       if (p.reconciled) {
-        if (!docsEntered(acc, p)) r.problems.push(`${MONTHS[m]} is marked reconciled but documents aren't entered`);
-        else if (!docsComplete(acc, p)) r.problems.push(`${MONTHS[m]} is reconciled but a document still needs scanning`);
+        const kind = recKind(acc, p);
+        if (kind === 'ghost') r.problems.push(`${MONTHS[m]} is marked reconciled but the statement isn't entered`);
+        else if (kind === 'scan') r.problems.push(`${MONTHS[m]} is reconciled but a document still needs scanning`);
         continue;
       }
       if (m > through) continue;
@@ -4412,7 +4505,7 @@ function parseCSV(text) {
 
 const ACCOUNT_COLS = ['Client UUID', 'Client', 'Client Notes', 'Archived', 'Account UUID', 'Account', 'Account Type', 'Account Group', 'Institution', 'Last4',
   'Has GL', 'Tracks Checks', 'Closing Day', 'Arrival Days', 'Opened', 'Closed', 'Year', 'Month', 'Statement Status', 'GL Status',
-  'Reconciled', 'Reconciled On', 'Beginning Balance', 'Ending Balance', 'GL Balance', 'Note', 'No Activity', 'Client Start'];
+  'Reconciled', 'Reconciled On', 'Beginning Balance', 'Ending Balance', 'GL Balance', 'Note', 'No Activity', 'No GL Year', 'Reconciled Basis', 'Client Start'];
 function buildAccountsCSV() {
   const lines = [csvLine(ACCOUNT_COLS)];
   const years = new Set(q('SELECT DISTINCT year FROM periods').map(r => r.year)); years.add(ui.year);
@@ -4429,7 +4522,8 @@ function buildAccountsCSV() {
           const p = getP(map, a.id, m);
           lines.push(csvLine([...cpart, a.uuid, a.name, a.type, groupOf(a.type), a.institution, a.last4, a.has_gl ? 'yes' : 'no', a.has_checks ? 'yes' : 'no',
             a.closing_day || '', a.arrival_days, a.opened || '', a.closed || '', y, MONTHS[m], p.stmt_status, a.has_gl ? p.gl_status : '',
-            p.reconciled ? 'yes' : 'no', p.reconciled_on || '', moneyCSV(p.begin_bal), moneyCSV(p.end_bal), moneyCSV(p.gl_bal), p.note, p.skipped ? 'yes' : 'no', c.start_ym || '']));
+            p.reconciled ? 'yes' : 'no', p.reconciled_on || '', moneyCSV(p.begin_bal), moneyCSV(p.end_bal), moneyCSV(p.gl_bal), p.note, p.skipped ? 'yes' : 'no',
+            isNoGlYear(c.id, y) ? 'yes' : 'no', p.reconciled ? p.rec_basis || '' : '', c.start_ym || '']));
         }
       });
     });
@@ -4607,6 +4701,8 @@ function importCSVText(text) {
         const patch = { stmt_status: normStatus(g(r, 'statement status')), reconciled: truthy(g(r, 'reconciled')) ? 1 : 0, reconciled_on: g(r, 'reconciled on') || null };
         if (g(r, 'gl status')) patch.gl_status = normStatus(g(r, 'gl status'));
         if (idx('no activity') >= 0) patch.skipped = truthy(g(r, 'no activity')) ? 1 : 0;
+        if (idx('no gl year') >= 0) setNoGlYear(cid, y, truthy(g(r, 'no gl year')));
+        if (idx('reconciled basis') >= 0) patch.rec_basis = patch.reconciled && ['bank', 'bank_ok'].includes(g(r, 'reconciled basis')) ? g(r, 'reconciled basis') : null;
         if (idx('ending balance') >= 0) Object.assign(patch, { begin_bal: moneyIn(g(r, 'beginning balance')), end_bal: moneyIn(g(r, 'ending balance')), gl_bal: moneyIn(g(r, 'gl balance')), note: g(r, 'note') });
         setPeriod(accId, y, m, patch);
         if (patch.reconciled && patch.reconciled_on) run('UPDATE periods SET reconciled_on = ? WHERE account_id = ? AND year = ? AND month = ?', [patch.reconciled_on, accId, y, m]);
@@ -4781,13 +4877,27 @@ async function handleAction(action, el, ev) {
     case 'expand-all': getAccounts(ui.clientId).forEach(a => ui.collapsed.delete(a.id)); ui.collapsed.delete('payroll'); return renderMain();
     case 'toggle-rec': {
       const m = +el.dataset.m;
-      const a = one('SELECT * FROM accounts WHERE id = ?', [accId]);
+      const a = yearAcc(one('SELECT * FROM accounts WHERE id = ?', [accId]), ui.year);
       const p = getPeriod(accId, ui.year, m);
-      if (!p.reconciled && !docsEntered(a, p) &&
-          !confirm(`${MONTHS_LONG[m]}: ${a.has_gl ? "the statement or GL isn't" : "the statement isn't"} entered yet.\nMark it reconciled anyway?`)) return;
+      const kind = recKind(a, p);
+      if (kind === 'prov' || kind === 'review') return recConfirmModal(accId, m);
+      // Reconciling without the GL is normal (amber until confirmed). Without the statement it's risky: ask.
+      if (kind === 'open' && !isEntered(p.stmt_status) &&
+          !confirm(`${MONTHS_LONG[m]}: the statement isn't entered yet.\nMark it reconciled anyway?`)) return;
       return mutate(`${p.reconciled ? 'Unmark' : 'Mark'} ${a.name} ${MONTHS[m]} reconciled`, () => setPeriod(accId, ui.year, m, { reconciled: p.reconciled ? 0 : 1 }));
     }
     case 'month': return monthModal(accId, +el.dataset.m);
+    case 'rec-confirm': case 'rec-unmark': {
+      const m = +el.dataset.m;
+      const a = yearAcc(one('SELECT * FROM accounts WHERE id = ?', [accId]), ui.year);
+      const p = getPeriod(accId, ui.year, m);
+      const note = $('rcNote') ? $('rcNote').value.trim() : p.note;
+      const kind = recKind(a, p);
+      closeModal();
+      if (action === 'rec-unmark') return mutate(`Unmark ${a.name} ${MONTHS[m]} reconciled`, () => setPeriod(accId, ui.year, m, { reconciled: 0, note }));
+      if (kind === 'review') return mutate(`${a.name} ${MONTHS[m]} reviewed against the GL`, () => setPeriod(accId, ui.year, m, { rec_basis: null, note }));
+      return mutate(`${a.name} ${MONTHS[m]} confirmed all set`, () => setPeriod(accId, ui.year, m, { rec_basis: 'bank_ok', note }));
+    }
     case 'toggle-skip': {
       const a = one('SELECT name FROM accounts WHERE id = ?', [accId]);
       return mutate(`${a.name} ${MONTHS[+el.dataset.m]} tracked again`, () => setPeriod(accId, ui.year, +el.dataset.m, { skipped: 0 }));
@@ -4886,6 +4996,9 @@ document.addEventListener('change', ev => {
     const accId = +el.dataset.acc, m = +el.dataset.m, field = el.dataset.field;
     const a = one('SELECT name FROM accounts WHERE id = ?', [accId]);
     mutate(`${a.name} ${MONTHS[m]} ${field === 'gl_status' ? 'GL' : 'statement'} → ${statusLabel(el.value)}`, () => setPeriod(accId, ui.year, m, { [field]: el.value }));
+  } else if (el.matches('input[data-action="no-gl-year"]')) {
+    const c = one('SELECT name FROM clients WHERE id = ?', [ui.clientId]), on = el.checked;
+    mutate(`${c.name}: ${on ? 'no GL' : 'GL tracked'} for ${ui.year}`, () => setNoGlYear(ui.clientId, ui.year, on));
   } else if (el.matches('input[data-action="q-flag"]')) {
     const qn = +el.dataset.q, f = el.dataset.field;
     mutate(`Payroll Q${qn} ${f}`, () => setQuarter(ui.clientId, ui.year, qn, { [f]: el.checked ? 1 : 0 }));
