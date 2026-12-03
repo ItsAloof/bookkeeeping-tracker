@@ -261,7 +261,7 @@
 
   /* Modal */
   .modal-overlay { position: fixed; inset: 0; background: rgba(10,14,22,.55); display: flex; align-items: center; justify-content: center; z-index: 100; padding: 20px; }
-  .modal { background: var(--surface); width: 100%; max-width: 560px; border-radius: 12px; box-shadow: var(--shadow-lg); border: 1px solid var(--border); display: flex; flex-direction: column; max-height: 92vh; }
+  .modal { position: relative; background: var(--surface); width: 100%; max-width: 560px; border-radius: 12px; box-shadow: var(--shadow-lg); border: 1px solid var(--border); display: flex; flex-direction: column; max-height: 92vh; }
   .modal.wide { max-width: 880px; }
   .modal.xwide { max-width: 1060px; }
   .modal-header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 10px; }
@@ -515,6 +515,47 @@
   .tpl-list { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 10px; }
   .tpl-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
   .tpl-row:last-child { border-bottom: none; }
+  .tpl-main { flex: 1; min-width: 0; }
+  .tpl-name { font-weight: 600; overflow-wrap: anywhere; }
+  .tpl-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .tpl-meta .link { font-size: 12px; }
+  .tpl-actions { display: flex; gap: 6px; flex: none; }
+  .tpl-actions .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .tpl-intro { display: flex; gap: 12px; align-items: flex-start; }
+  .tpl-intro .btn { flex: none; }
+  .tpl-folder { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; }
+  .tpl-folder > summary { cursor: pointer; padding: 9px 12px; list-style: none; }
+  .tpl-folder > summary::-webkit-details-marker { display: none; }
+  .tpl-folder > summary::before { content: '▸'; display: inline-block; width: 16px; color: var(--muted); transition: transform .12s; }
+  .tpl-folder[open] > summary::before { transform: rotate(90deg); }
+  .tpl-folder > .tpl-list { margin: 0 10px 10px; }
+  .tpl-status { margin-top: 18px; }
+  .tpl-status-body { padding: 0 12px 12px; }
+  .tpl-setall { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; font-size: 13px; flex-wrap: wrap; }
+  .tpl-setall select { width: auto; max-width: 260px; }
+  .tpl-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .tpl-table th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 4px 6px; }
+  .tpl-table td { padding: 5px 6px; border-top: 1px solid var(--border); vertical-align: middle; }
+  .tpl-table select { width: 100%; max-width: 260px; }
+  .r2-dlg-back { position: absolute; inset: 0; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; z-index: 20; border-radius: inherit; }
+  .r2-dlg { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-lg); padding: 16px; width: min(440px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto; }
+  .r2-dlg h3 { margin: 0 0 12px; font-size: 16px; }
+  .r2-dlg-err { color: var(--danger); font-size: 13px; min-height: 0; }
+  .r2-dlg-err:not(:empty) { margin: 6px 0; }
+  .r2-dlg-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+  .r2-dlg .check { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
+  .dlg-clients { max-height: 180px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; margin: 4px 0 0 24px; }
+  .btn.danger-solid { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .r2-name { width: auto; flex: 1 1 160px; min-width: 120px; padding: 4px 8px; font-size: 13px; }
+  .r2-where { flex-basis: 100%; margin: 0; }
+  .r2-namelbl { flex-basis: 100%; margin: 4px 0 0; }
+  .r2-savebar .btn.save-warn:not(:disabled) { background: var(--warn); border-color: var(--warn); color: #fff; }
+  .r2-locked .r2-col { opacity: .5; pointer-events: none; }
+  @media (max-width: 700px) {
+    .tpl-row { flex-wrap: wrap; }
+    .tpl-actions { flex-basis: 100%; flex-wrap: wrap; }
+    .tpl-intro { flex-direction: column; }
+  }
   .beta-badge { font-size: 10px; font-weight: 800; letter-spacing: .06em; padding: 2px 8px; border-radius: 999px; background: var(--warn-weak); color: var(--warn); border: 1px solid var(--warn); }
   .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; font-size: 13px; z-index: 200; box-shadow: var(--shadow-lg); display: flex; gap: 12px; align-items: center; }
   .toast button { background: none; border: none; color: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; }
@@ -568,8 +609,14 @@
   <div class="spacer"></div>
   <span class="save-chip" id="saveChip"><span class="dot"></span><span id="saveText">Starting…</span></span>
   <button class="btn sm" data-action="undo" id="undoBtn" title="Undo (Ctrl+Z)" disabled>↶ Undo</button>
-  <button class="btn sm" data-action="report-all">📄 Missing report</button>
-  <div class="menu-wrap">
+  <div class="menu-wrap report-wrap">
+    <button class="btn sm" data-action="menu" data-menu="reportMenu">📄 Reports</button>
+    <div class="menu" id="reportMenu">
+      <button data-action="report-all">📄 Missing report · all clients</button>
+      <button data-action="r2-manage">🗂️ Manage templates…</button>
+    </div>
+  </div>
+  <div class="menu-wrap file-wrap">
     <button class="btn sm" data-action="menu">☰ File</button>
     <div class="menu" id="fileMenu">
       <div class="menu-label">Database</div>
@@ -1026,7 +1073,11 @@ function deleteClientCascade(cid) {
   q('SELECT id FROM accounts WHERE client_id = ?', [cid]).forEach(a => deleteAccountCascade(a.id));
   for (const t of ['payroll_runs', 'payroll_quarters', 'payroll_years', 'payroll_setup', 'client_years']) run(`DELETE FROM ${t} WHERE client_id = ?`, [cid]);
   const u = one('SELECT uuid FROM clients WHERE id = ?', [cid]);
-  if (u) run('DELETE FROM settings WHERE key = ?', [`client_report:${u.uuid}`]);
+  if (u) {
+    run('DELETE FROM settings WHERE key IN (?, ?)', [`client_report:${u.uuid}`, `r2_client:${u.uuid}`]);
+    const store = jsonSetting('r2_templates', null);   // the client's own report templates go with it
+    if (store && store.list.some(t => t.owner === u.uuid)) { store.list = store.list.filter(t => t.owner !== u.uuid); setSetting('r2_templates', JSON.stringify(store)); }
+  }
   run('DELETE FROM clients WHERE id = ?', [cid]);
 }
 
@@ -2376,7 +2427,7 @@ function clientHTML(clientId) {
    ===================================================================== */
 function setChrome(visible) {
   $('sidebar').classList.toggle('hidden', !visible);
-  document.querySelectorAll('.topbar > *:not(h1):not(.spacer):not(.menu-wrap)').forEach(el => el.classList.toggle('hidden', !visible));
+  document.querySelectorAll('.topbar > *:not(h1):not(.spacer):not(.file-wrap)').forEach(el => el.classList.toggle('hidden', !visible));
   if (visible) $('thisYearBtn').classList.toggle('hidden', ui.year === TODAY_YEAR);
 }
 const onWebPage = () => /^https?:$/.test(location.protocol);
@@ -2594,7 +2645,7 @@ function rerenderModal() {
   if (ui.modal.kind === 'checks') checkRegisterModal(ui.modal.accId, ui.modal.seriesId, true);
   if (ui.modal.kind === 'report' && $('rpPaper')) renderReportPaper();
   if (ui.modal.kind === 'report2') r2Refresh();
-  if (ui.modal.kind === 'r2manage') r2ManageModal(ui.modal.back);
+  if (ui.modal.kind === 'r2manage') r2ManageModal(ui.modal.back, ui.modal);
 }
 
 function typeOptions(selected) {
@@ -3668,8 +3719,8 @@ async function copyReportText() {
    Everything a letter says lives in one flat map of keys, e.g.
      'title', 'intro', 'hdr.left', 'snip.pastDue', 'head:docs', 'lead:docs',
      'item:docs:missing', 'sec:docs:on', 'kind:docs:missing:on', 'order', 'opt:layout' …
-   Built-in defaults  ←  template values  ←  this client's overrides (per template).
-   Stored in settings: r2_templates (all templates) and r2_client:<uuid> (overrides).
+   Built-in defaults  ←  template values. A template is a default (shared) or belongs to one client.
+   Stored in settings: r2_templates (default and client templates) and r2_client:<uuid> (which one a client uses).
    The legacy report keeps its own settings and is never modified by this editor.
    ===================================================================== */
 const betaOn = () => getSetting('beta', '0') === '1';
@@ -3769,11 +3820,22 @@ function r2Builtin(base) {
   return v;
 }
 
-/* ---------- storage ---------- */
+/* ---------- storage ----------
+   r2_templates = { v: 2, default: <id>, list: [{ id, name, base, values, owner }] }
+     owner null      = a default template: shared, changed only in the template manager. Clients using it follow every change.
+     owner <uuid>    = one client's own template, made when something is saved in that client's report.
+   r2_client:<uuid> = { template: <id> }, the template that client uses ('' or a missing id = the main default).
+   Version 1 (before named client templates) kept per-client tweaks as r2_client overrides; r2UpgradeV2 turns them into client templates. */
 function r2Store() { return jsonSetting('r2_templates', null); }
-/** First use: create templates from the built-ins, carrying over the legacy report's saved wording. */
+const r2NewId = () => uuid().replace(/-/g, '').slice(0, 8);
+/** First use creates the templates; files saved by an older version are upgraded. Both are one undo step. */
 function r2EnsureStore() {
-  if (r2Store()) return;
+  const s = r2Store();
+  if (s && s.v === 2) return;
+  mutate(s ? 'Organize report templates' : 'Set up report templates', () => { if (!s) r2CreateV1(); r2UpgradeV2(); });
+}
+/** The original setup: three templates from the built-ins, carrying over the legacy report's saved wording. Runs inside mutate. */
+function r2CreateV1() {
   const list = [['client', 'Letter to client'], ['partner', 'Missing-items list'], ['internal', 'Internal checklist']].map(([base, name]) => {
     const values = {};
     const old = jsonSetting(`report_tpl:${base}`, null);
@@ -3792,31 +3854,96 @@ function r2EnsureStore() {
     }
     return { id: base, name, base, values };
   });
-  const store = { default: 'client', list };
-  mutate('Set up report templates', () => {
-    setSetting('r2_templates', JSON.stringify(store));
-    getClients(true).forEach(c => {             // carry over each client's saved legacy wording
-      const cp = clientReportPrefs(c);
-      const rec = { template: cp.template || '', overrides: {} };
-      Object.entries(cp.texts || {}).forEach(([key, t]) => {
-        const o = {};
-        ['title', 'intro', 'closing'].forEach(k => { if (t[k] != null) o[k] = t[k]; });
-        if (Object.keys(o).length) rec.overrides[key] = o;
-      });
-      if (rec.template || Object.keys(rec.overrides).length) setSetting(`r2_client:${c.uuid}`, JSON.stringify(rec));
+  setSetting('r2_templates', JSON.stringify({ default: 'client', list }));
+  getClients(true).forEach(c => {             // carry over each client's saved legacy wording
+    const cp = clientReportPrefs(c);
+    const rec = { template: cp.template || '', overrides: {} };
+    Object.entries(cp.texts || {}).forEach(([key, t]) => {
+      const o = {};
+      ['title', 'intro', 'closing'].forEach(k => { if (t[k] != null) o[k] = t[k]; });
+      if (Object.keys(o).length) rec.overrides[key] = o;
     });
+    if (rec.template || Object.keys(rec.overrides).length) setSetting(`r2_client:${c.uuid}`, JSON.stringify(rec));
   });
 }
-const r2Tpl = id => (r2Store().list.find(t => t.id === id) || r2Store().list[0]);
-const r2ClientRec = c => jsonSetting(`r2_client:${c.uuid}`, { template: '', overrides: {} });
+/** Version 2: every existing template becomes a default; each client's saved tweaks of a template become that
+    client's own template with the same name, so no client's letter changes. Runs inside mutate. */
+function r2UpgradeV2() {
+  const store = r2Store();
+  store.list.forEach(t => { t.owner = t.owner || null; t.values = t.values || {}; });
+  if (!store.list.some(t => t.id === store.default && !t.owner)) store.default = (store.list.find(t => !t.owner) || store.list[0]).id;
+  getClients(true).forEach(c => {
+    const rec = jsonSetting(`r2_client:${c.uuid}`, null); if (!rec) return;
+    let using = store.list.some(t => t.id === rec.template && !t.owner) ? rec.template : '';
+    const usingNow = using || store.default;
+    Object.entries(rec.overrides || {}).forEach(([tid, o]) => {
+      const src = store.list.find(t => t.id === tid && !t.owner);
+      if (!src || !o || !Object.keys(o).length) return;
+      const id = r2NewId();
+      store.list.push({ id, name: src.name, base: src.base, owner: c.uuid, values: { ...JSON.parse(JSON.stringify(src.values)), ...o } });
+      if (usingNow === tid) using = id;
+    });
+    setSetting(`r2_client:${c.uuid}`, JSON.stringify({ template: using }));
+  });
+  store.v = 2;
+  setSetting('r2_templates', JSON.stringify(store));
+}
+const r2Tpl = id => { const s = r2Store(); return s.list.find(t => t.id === id) || s.list.find(t => t.id === s.default) || s.list[0]; };
+const r2Defaults = (s = r2Store()) => s.list.filter(t => !t.owner);
+const r2Owned = (owner, s = r2Store()) => s.list.filter(t => t.owner === owner);
+const r2ClientRec = c => jsonSetting(`r2_client:${c.uuid}`, { template: '' });
+/** The template a client uses: its choice while that still exists (a default or its own), else the main default. */
+function r2InUse(c, s = r2Store()) {
+  const id = r2ClientRec(c).template;
+  return s.list.some(t => t.id === id && (!t.owner || t.owner === c.uuid)) ? id : s.default;
+}
+/** Call inside mutate. */
+const r2SetUse = (c, id) => setSetting(`r2_client:${c.uuid}`, JSON.stringify({ template: id }));
 const r2TemplateValues = tpl => ({ ...r2Builtin(tpl.base), ...tpl.values });
-const r2ClientOverrides = (c, tplId) => (c ? (r2ClientRec(c).overrides || {})[tplId] || {} : {});
-function r2Effective(tplId, c) { return { ...r2TemplateValues(r2Tpl(tplId)), ...r2ClientOverrides(c, tplId) }; }
-function r2SaveStore(store, label) { mutate(label, () => setSetting('r2_templates', JSON.stringify(store))); }
+const r2Effective = tplId => r2TemplateValues(r2Tpl(tplId));
+/** Only what differs from the built-in starting point is stored. */
+function r2Compact(base, values) {
+  const b = r2Builtin(base), out = {};
+  Object.keys(values).forEach(k => { if (JSON.stringify(values[k]) !== JSON.stringify(b[k])) out[k] = values[k]; });
+  return out;
+}
+const r2SameName = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+const r2FindByName = (owner, name, s = r2Store()) => s.list.find(t => (t.owner || null) === (owner || null) && r2SameName(t.name, name));
+function r2SaveStore(store, label, extra) { return mutate(label, () => { setSetting('r2_templates', JSON.stringify(store)); if (extra) extra(); }); }
+const r2ClientByUuid = u => one('SELECT * FROM clients WHERE uuid = ?', [u]);
+const r2FolderName = (owner) => (owner ? (r2ClientByUuid(owner) || { name: 'a removed client' }).name : 'Default templates');
+
+/* ---------- the sample client (template editing preview; never stored) ---------- */
+const R2_SAMPLE = { id: 'sample', uuid: 'sample', name: 'Sample Company LLC', sample: true };
+const R2_SAMPLE_PREFS = { contact: 'Pat Rivera', contactFirst: 'Pat', contactEmail: 'pat@example.com', contactPhone: '(555) 010-0100', contactAddress: '123 Main Street\nAnytown, NY 12345' };
+const r2PageClient = cid => (cid === 'sample' ? R2_SAMPLE : one('SELECT * FROM clients WHERE id = ?', [cid]));
+const r2ItemsFor = (cid, year, through) => (cid === 'sample' ? r2SampleItems(year, through) : r2Items(cid, year, through));
+/** Made-up items, one or more of every kind, so every line of a template shows in the preview. */
+function r2SampleItems(year, through) {
+  const out = [], m2 = [Math.max(0, through - 1), through], late = true;
+  const add = (kind, id, vars) => out.push({ kind, id: `${kind}|${id}`, vars, late: !!vars.late });
+  const chk = { account: 'Operating Checking', bank: 'Sample Bank', digits: '1234', type: 'Checking' };
+  const card = { account: 'Business Credit Card', bank: 'Sample Card Co.', digits: '5678', type: 'Credit card' };
+  const mm = ms => ({ months: fmtMonthsLong(ms, year), monthsShort: ms.map(m => MONTHS[m]).join(', '), count: ms.length });
+  add('missing', 'chk:stmt', { ...chk, document: 'bank statements', ...mm(m2), period: `${MONTHS[m2[0]]} 1 – ${MONTHS[m2[1]]} ${new Date(year, m2[1] + 1, 0).getDate()}, ${year}`, late });
+  add('missing', 'card:gl', { ...card, document: 'general ledger', ...mm([through]), period: `${MONTHS[through]} ${year}` });
+  add('yearend', 'chk', { ...chk, nextYear: year + 1, period: `December 1–31, ${year}` });
+  add('payreports', 'reports', { payDates: '10/3, 10/10', count: 2, service: 'Sample Payroll Co.', late });
+  add('forms', 'q', { form: 'Form 941', quarter: 'Q3', year: String(year), period: `Q3 ${year}` });
+  add('received', 'card:stmt', { ...card, document: 'statement', ...mm([through]), status: 'received' });
+  add('payrecv', 'recv', { payDates: '10/17', count: 1 });
+  add('ready', 'chk', { ...chk, ...mm([Math.max(0, through - 2)]) });
+  add('paytie', 'tie', { payDates: '9/26', count: 1 });
+  add('paytodo', '0', { task: `Tie out Form NYS-45 for Q3 ${year}` });
+  add('problems', 'card:0', { ...card, problem: 'ending balance doesn’t match the statement' });
+  add('gaps', 'chk:hw', { ...chk, series: 'Handwritten', checkNumbers: '#1017, #1023', count: 2 });
+  add('stale', 'chk:hw', { ...chk, series: 'Handwritten', checkNumbers: '#1004', count: 1, staleMonths: staleMonths() });
+  return r2FinishItems(out);
+}
 
 /* ---------- letter variables ---------- */
 function r2LetterVars(c, year, through, values, itemCount) {
-  const prof = reportProfile(), cp = clientReportPrefs(c);
+  const prof = reportProfile(), cp = c.sample ? R2_SAMPLE_PREFS : clientReportPrefs(c);
   const contact = cp.contact || '';
   const first = cp.contactFirst || contact.split(/\s+/)[0] || '';
   const fmt = R2_DATE_FMTS[values['opt:dateFmt']] || R2_DATE_FMTS.long;
@@ -3892,6 +4019,9 @@ function r2Items(cid, year, through) {
     P.todo.forEach((t, i) => add('paytodo', i, { task: t }));
     P.problems.forEach((p, i) => add('problems', `payroll:${i}`, { account: 'Payroll', digits: '', problem: p }));
   }
+  return r2FinishItems(out);
+}
+function r2FinishItems(out) {
   out.forEach(it => {
     const n = it.vars.count || 1;
     Object.assign(it.vars, { s: n > 1 ? 's' : '', it: n > 1 ? 'they' : 'it', hasHave: n > 1 ? 'have' : 'has', wasWere: n > 1 ? 'were' : 'was' });
@@ -4004,38 +4134,67 @@ function report2Modal(clientIds) {
   if (!clientIds.length) return toast('No clients to report on.');
   r2EnsureStore();
   const single = clientIds.length === 1 ? one('SELECT * FROM clients WHERE id = ?', [clientIds[0]]) : null;
-  const store = r2Store();
-  const tplId = (single && r2ClientRec(single).template && store.list.some(t => t.id === r2ClientRec(single).template)) ? r2ClientRec(single).template : store.default;
+  const tplId = single ? r2InUse(single) : '__own';
   const through = ui.year === TODAY_YEAR ? Math.max(0, TODAY_MONTH - 1) : Math.max(0, reportCutoff(ui.year));   // last month that has fully ended
-  ui.modal = { kind: 'report2', clientIds, single: single && single.id, tplId, through, edited: new Set(), excluded: {}, skipEmpty: true };
+  ui.modal = { kind: 'report2', clientIds, single: single && single.id, multi: !single, tplId, through, edited: new Set(), excluded: {}, skipEmpty: true };
+  r2LoadValues();
+  r2Render();
+}
+/** Template mode: edit one template from the manager, previewing it with the sample client or any client. */
+function r2EditTemplate(id, mgr) {
+  r2EnsureStore();
+  const t = r2Store().list.find(x => x.id === id); if (!t) return;
+  const owner = t.owner && r2ClientByUuid(t.owner);
+  const preview = owner ? owner.id : 'sample';
+  const through = ui.year === TODAY_YEAR ? Math.max(0, TODAY_MONTH - 1) : Math.max(0, reportCutoff(ui.year));
+  ui.modal = { kind: 'report2', tplMode: true, mgr, clientIds: [preview], single: preview === 'sample' ? null : preview, tplId: id, through, edited: new Set(), excluded: {}, skipEmpty: true };
   r2LoadValues();
   r2Render();
 }
 function r2LoadValues() {
   const st = ui.modal;
-  const c = st.single ? one('SELECT * FROM clients WHERE id = ?', [st.single]) : null;
-  st.values = r2Effective(st.tplId, c);
+  st.values = r2Effective(st.tplId);
+  st.name = st.tplId === '__own' ? '' : r2Tpl(st.tplId).name;
   st.edited.clear();
 }
 const r2Client = () => (ui.modal.single ? one('SELECT * FROM clients WHERE id = ?', [ui.modal.single]) : null);
 function r2Pages() {
   const st = ui.modal;
   return st.clientIds.map(cid => {
-    const c = one('SELECT * FROM clients WHERE id = ?', [cid]);
-    // In an all-clients report each page also applies that client's own customizations of this template
-    const values = st.single ? st.values : { ...st.values, ...r2ClientOverrides(c, st.tplId) };
-    const items = r2Items(cid, ui.year, st.through);
+    const c = r2PageClient(cid);
+    // "Each client's own template" in an all-clients report: every page uses the template that client uses
+    const values = st.tplId === '__own' ? r2Effective(r2InUse(c)) : st.values;
+    const items = r2ItemsFor(cid, ui.year, st.through);
     const excluded = Object.fromEntries(Object.keys(st.excluded).filter(k => k.startsWith(cid + '|')).map(k => [k.slice(String(cid).length + 1), 1]));
     const plan = r2Plan(values, items, excluded);
     const count = plan.reduce((n, s) => n + s.items.length, 0);
     return { cid, client: c, values, plan, count, vars: r2LetterVars(c, ui.year, st.through, values, count) };
   });
 }
+/** Where Save goes: client report → that client's templates; template mode → the edited template's own folder. */
+function r2SaveTarget() {
+  const st = ui.modal, s = r2Store(), cur = r2Tpl(st.tplId);
+  const owner = st.tplMode ? (cur.owner || null) : (r2Client() || {}).uuid;
+  const name = String(st.name || '').trim();
+  const hit = name ? r2FindByName(owner, name, s) : null;
+  return { owner, name, hit, cur, isCur: !!hit && hit.id === cur.id };
+}
+function r2SaveBar() {
+  const st = ui.modal; if (!st || st.kind !== 'report2' || st.multi || !$('r2SaveBtn')) return;
+  const T = r2SaveTarget(), n = st.edited.size, btn = $('r2SaveBtn');
+  btn.classList.toggle('save-warn', !!T.hit && !T.isCur);
+  btn.textContent = !T.name ? 'Type a name to save' : T.isCur ? `Save to “${T.name}”` : T.hit ? `Replace “${T.hit.name}”` : `Save as new “${T.name}”`;
+  btn.disabled = !T.name || (T.isCur && !n);
+  const users = T.owner ? 0 : getClients(true).filter(c => r2InUse(c) === T.cur.id).length;
+  $('r2SaveWhere').innerHTML = T.owner
+    ? `Saves to <b>${esc(r2FolderName(T.owner))}</b>’s templates.${!st.tplMode && !T.cur.owner ? ' Default templates are only changed in <b>Manage templates</b>.' : ''}`
+    : `Saves to <b>Default templates</b>.${T.isCur ? ` ${users} client${users === 1 ? '' : 's'} using it update${users === 1 ? 's' : ''} automatically.` : ''}`;
+}
 
 function r2Render() {
   const st = ui.modal, v = st.values, store = r2Store(), c = r2Client();
-  const tpl = r2Tpl(st.tplId);
-  const isDefault = c ? (r2ClientRec(c).template || store.default) === st.tplId : store.default === st.tplId;
+  const own = st.tplId === '__own';
+  const tpl = own ? null : r2Tpl(st.tplId);
   const ta = (k, rows = 3) => `<textarea class="input r2t" data-r2="${k}" rows="${rows}">${esc(v[k] ?? '')}</textarea>`;
   const inp = k => `<input class="input r2t" data-r2="${k}" value="${esc(v[k] ?? '')}">`;
   const field = (k, label, body) => `<div class="field r2-field"><label class="lbl">${label} <span class="r2-tag" data-r2tag="${k}"></span><button class="r2-ins" data-r2ins="${k}" title="Insert a variable">{ }</button></label>${body}</div>`;
@@ -4058,22 +4217,31 @@ function r2Render() {
           ${ta(`item:${id}:${k}`, 2)}<div class="hint r2-kvars">${R2_KINDS[k].vars.map(x => `<code>{${x}}</code>`).join(' ')}</div></div></div>`).join('')}
       </div></div>`).join('');
   openModal({
-    title: c ? `Report · ${c.name}` : `Report · ${st.clientIds.length} clients`,
+    title: st.tplMode ? `Template · ${tpl.name} · ${r2FolderName(tpl.owner)}` : c ? `Report · ${c.name}` : `Report · ${st.clientIds.length} clients`,
     size: `xwide r2-sz-${r2Size()}`,
     keepScroll: !!$('r2Left'),
     body: `<div class="r2-wrap">
-      <div class="r2-left rp-controls" id="r2Left">
+      <div class="r2-left rp-controls ${own ? 'r2-locked' : ''}" id="r2Left">
         <div class="r2-top">
           <div class="r2-2col">
-            <div><label class="lbl">Template</label><select class="input" id="r2Tpl">${store.list.map(t => `<option value="${esc(t.id)}" ${t.id === st.tplId ? 'selected' : ''}>${esc(t.name)}${t.id === store.default ? ' (default)' : ''}</option>`).join('')}<option value="__manage">Manage templates…</option></select>
-              ${isDefault ? '' : `<button class="link" data-action="r2-make-default" style="font-size:12px;margin-top:4px">☆ Use this template by default${c ? ` for ${esc(c.name)}` : ''}</button>`}</div>
+            ${st.tplMode ? `<div><label class="lbl">Preview with</label><select class="input" id="r2Preview">
+                <option value="sample" ${st.clientIds[0] === 'sample' ? 'selected' : ''}>Sample client (made up, never saved)</option>
+                <optgroup label="Clients">${getClients(false).map(x => `<option value="${x.id}" ${st.clientIds[0] === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup></select></div>`
+            : `<div><label class="lbl">Template</label><select class="input" id="r2Tpl">
+                ${st.multi ? `<option value="__own" ${own ? 'selected' : ''}>Each client’s own template</option>` : ''}
+                ${c && r2Owned(c.uuid, store).length ? `<optgroup label="${esc(c.name)}’s templates">${r2Owned(c.uuid, store).map(t => `<option value="${esc(t.id)}" ${t.id === st.tplId ? 'selected' : ''}>${esc(t.name)}${r2InUse(c, store) === t.id ? ' ★' : ''}</option>`).join('')}</optgroup>` : ''}
+                <optgroup label="Default templates">${r2Defaults(store).map(t => `<option value="${esc(t.id)}" ${t.id === st.tplId ? 'selected' : ''}>${esc(t.name)}${t.id === store.default ? ' (main default)' : ''}${c && r2InUse(c, store) === t.id ? ' ★' : ''}</option>`).join('')}</optgroup>
+                <option value="__manage">Manage templates…</option></select>
+              ${c && r2InUse(c, store) !== st.tplId ? `<button class="link" data-action="r2-make-default" style="font-size:12px;margin-top:4px">☆ Use this template for ${esc(c.name)}</button>` : c ? `<div class="muted" style="font-size:12px;margin-top:4px">★ ${esc(c.name)} uses this template</div>` : ''}</div>`}
             <div><label class="lbl">Through</label><select class="input" id="r2Through">${MONTHS_LONG.map((m, i) => `<option value="${i}" ${i === st.through ? 'selected' : ''}>${m} ${ui.year}</option>`).join('')}</select></div>
           </div>
-          <div><label class="lbl">Layout</label>${segBtns('opt:layout', [['section', 'By section'], ['account', 'By account'], ['list', 'One list']])}</div>
-          <div class="r2-savebar"><span class="muted" id="r2SaveHint"></span>
-            ${c ? `<button class="btn sm save-solid" data-action="r2-save" data-to="client" id="r2SaveClient" title="Only this company's letters change">Save for this client</button>` : ''}
-            <button class="btn sm ${c ? 'save-outline' : 'save-solid'}" data-action="r2-save" data-to="template" id="r2SaveTpl" title="Changes the letter for every client using this template">Save to template</button></div>
-          ${st.single ? '' : `<label class="check r2-chk"><input type="checkbox" id="r2SkipEmpty" ${st.skipEmpty ? 'checked' : ''}> Skip clients with nothing outstanding</label>`}
+          ${own ? '' : `<div><label class="lbl">Layout</label>${segBtns('opt:layout', [['section', 'By section'], ['account', 'By account'], ['list', 'One list']])}</div>`}
+          ${st.multi ? `<div class="hint" style="margin:0">${own ? 'Each page uses the template that client uses. Pick a default template above to adjust wording for this printout.' : 'Changes here are only for this printout. To change wording for good, open a client’s report or <button class="link" data-action="r2-open-manage">Manage templates</button>.'}</div>`
+          : `<div class="r2-savebar"><span class="muted" id="r2SaveHint"></span>
+            <label class="lbl r2-namelbl" for="r2Name">Template name</label><input class="input r2-name" id="r2Name" value="${esc(st.name)}" placeholder="Template name" aria-label="Template name">
+            <button class="btn sm save-solid" data-action="r2-save" id="r2SaveBtn">Save</button>
+            <div class="hint r2-where" id="r2SaveWhere"></div></div>`}
+          ${st.single || st.tplMode ? '' : `<label class="check r2-chk"><input type="checkbox" id="r2SkipEmpty" ${st.skipEmpty ? 'checked' : ''}> Skip clients with nothing outstanding</label>`}
         </div>
         <div class="r2-col">
         <details class="r2-acc" open><summary>🏷️ Header</summary><div class="r2-acc-body">
@@ -4104,9 +4272,9 @@ function r2Render() {
       </div>
     </div>
     <div class="r2-pop" id="r2Pop"><input class="input" id="r2PopSearch" placeholder="Search variables…"><div id="r2PopList"></div></div>`,
-    footer: `<span class="pill" style="background:var(--warn-weak);color:var(--warn)">Beta</span><button class="btn ghost" data-action="r2-legacy">Use legacy report</button>
+    footer: `${st.tplMode ? '<button class="btn" data-action="r2-tpl-back">‹ Back to templates</button>' : '<span class="pill" style="background:var(--warn-weak);color:var(--warn)">Beta</span><button class="btn ghost" data-action="r2-legacy">Use legacy report</button>'}
       <span class="r2-sizes" title="Window size (remembered on this device)"><span class="muted">Size</span><span class="seg r2-seg">${R2_SIZES.map(([k, l]) => `<button data-action="r2-size" data-r2size="${k}" class="${r2Size() === k ? 'on' : ''}">${l}</button>`).join('')}</span></span><span class="spacer"></span>
-      <button class="btn" data-action="modal-close">Close</button><button class="btn" data-action="r2-email">📋 Copy for email</button><button class="btn primary" data-action="print">🖨️ Print</button>`,
+      <button class="btn" data-action="modal-close">Close</button>${st.tplMode ? '' : '<button class="btn" data-action="r2-email">📋 Copy for email</button>'}<button class="btn ${st.tplMode ? '' : 'primary'}" data-action="print">🖨️ Print</button>`,
     onMount: r2Mount
   });
   r2Paper(); r2Tags(); r2VarsList();
@@ -4118,7 +4286,7 @@ function r2Paper() {
   if (!st.single && st.skipEmpty) pages = pages.filter(p => p.count);
   $('rpPaper').innerHTML = pages.length ? pages.map(p => r2PageHTML(p, p.values)).join('') : '<div class="r2-page"><p class="r2-note">Nothing outstanding for any client.</p></div>';
   const ex = Object.keys(st.excluded);
-  const all = ex.length ? st.clientIds.flatMap(cid => r2Items(cid, ui.year, st.through).map(it => [`${cid}|${it.id}`, it, cid])) : [];
+  const all = ex.length ? st.clientIds.flatMap(cid => r2ItemsFor(cid, ui.year, st.through).map(it => [`${cid}|${it.id}`, it, cid])) : [];
   $('r2Excl').classList.toggle('hidden', !ex.length);
   $('r2Excl').innerHTML = ex.length ? `<b>Left out of this letter:</b> ${ex.map(k => {
     const f = all.find(x => x[0] === k);
@@ -4128,32 +4296,19 @@ function r2Paper() {
 }
 function r2Tags() {
   const st = ui.modal; if (!st || st.kind !== 'report2') return;
-  const c = r2Client();
-  const over = c ? r2ClientOverrides(c, st.tplId) : {};
-  const tplVals = r2TemplateValues(r2Tpl(st.tplId));
-  document.querySelectorAll('#modalRoot .r2-cmp').forEach(x => x.remove());
   document.querySelectorAll('#modalRoot [data-r2tag]').forEach(el => {
     const k = el.dataset.r2tag, dot = el.classList.contains('r2-dot');
-    if (st.edited.has(k)) {
-      el.innerHTML = dot ? '<span class="r2-d edited" title="Changed — not saved yet"></span>' : `<span class="src edited">Edited · not saved</span><button class="reset" data-r2undo="${k}">undo edit</button>`;
-    } else if (k in over) {
-      el.innerHTML = dot ? `<button class="r2-d client" data-r2usetpl="${k}" title="Customized for this client — click to use the template’s setting"></button>`
-        : `<span class="src client">Customized for this client</span><button class="reset" data-r2usetpl="${k}">use template wording</button>`;
-      if (!dot) {
-        const input = document.querySelector(`#modalRoot [data-r2="${CSS.escape(k)}"]`);
-        if (input) input.insertAdjacentHTML('afterend', `<div class="r2-cmp"><b>Template says:</b> ${esc(String(tplVals[k] ?? '').trim() || '(empty)')}</div>`);
-      }
-    } else el.innerHTML = dot ? '' : (c ? '<span class="src uses">Uses template</span>' : '');
+    el.innerHTML = !st.edited.has(k) ? ''
+      : dot ? '<span class="r2-d edited" title="Changed — not saved yet"></span>' : `<span class="src edited">Edited · not saved</span><button class="reset" data-r2undo="${k}">undo edit</button>`;
   });
   const n = st.edited.size;
-  if ($('r2SaveHint')) $('r2SaveHint').classList.toggle('dirty', !!n);
   document.querySelector('#modalRoot .modal-header h2')?.classList.toggle('r2-dirty', !!n);
-  if ($('r2SaveHint')) $('r2SaveHint').textContent = n ? `● ${n} unsaved change${n > 1 ? 's' : ''}:` : (c && Object.keys(over).length ? `${Object.keys(over).length} customized for this client` : 'No unsaved changes');
-  ['r2SaveClient', 'r2SaveTpl'].forEach(id => { if ($(id)) $(id).disabled = !n; });
+  if ($('r2SaveHint')) { $('r2SaveHint').classList.toggle('dirty', !!n); $('r2SaveHint').textContent = n ? `● ${n} unsaved change${n > 1 ? 's' : ''}` : ''; }
+  r2SaveBar();
 }
 function r2VarsList(filter = '', target = 'r2Vars') {
   const st = ui.modal, pages = r2Pages(), page = pages[0];
-  const items = page ? r2Items(page.cid, ui.year, st.through) : [];
+  const items = page ? r2ItemsFor(page.cid, ui.year, st.through) : [];
   const sample = k => { const it = items.find(i => k in i.vars); return it ? String(it.vars[k]) : ''; };
   const groups = [['Letter', Object.keys(page ? page.vars : {})], ['Items', [...new Set(Object.values(R2_KINDS).flatMap(x => x.vars)), 'digits']]];
   const f = filter.toLowerCase();
@@ -4172,8 +4327,7 @@ function r2VarsList(filter = '', target = 'r2Vars') {
 function r2SetValue(k, val) {
   const st = ui.modal;
   st.values[k] = val;
-  const c = r2Client();
-  const saved = r2Effective(st.tplId, c)[k];
+  const saved = r2Effective(st.tplId)[k];
   if (JSON.stringify(saved) === JSON.stringify(val)) st.edited.delete(k); else st.edited.add(k);
 }
 function r2Mount(modalRoot) {
@@ -4209,6 +4363,7 @@ function r2Mount(modalRoot) {
   root.addEventListener('input', e => {
     const el = e.target;
     if (el.id === 'r2PopSearch') return r2VarsList(el.value, 'r2PopList');
+    if (el.id === 'r2Name') { st.name = el.value; return r2SaveBar(); }
     if (!el.matches('.r2t')) return;
     r2SetValue(el.dataset.r2, el.value);
     r2Paper(); r2Tags();
@@ -4217,6 +4372,7 @@ function r2Mount(modalRoot) {
   });
   root.addEventListener('keydown', e => {
     if (e.key === 'Escape' && pop.classList.contains('open')) { e.stopPropagation(); pop.classList.remove('open'); return; }
+    if (e.key === 'Enter' && e.target.id === 'r2Name') { e.preventDefault(); if (!$('r2SaveBtn').disabled) r2Save(); return; }
     if ((e.key === 'Enter' || e.key === 'Tab') && pop.classList.contains('open') && e.target === popTarget) {
       const first = root.querySelector('#r2PopList [data-r2var]');
       if (first) { e.preventDefault(); e.stopPropagation(); insert(popTarget, first.dataset.r2var); }
@@ -4225,9 +4381,13 @@ function r2Mount(modalRoot) {
   root.addEventListener('change', e => {
     const el = e.target;
     if (el.id === 'r2Tpl') {
-      if (el.value === '__manage') { el.value = st.tplId; if (st.edited.size && !confirm('Leave the report and drop your unsaved changes?')) return; return r2ManageModal(); }
+      if (el.value === '__manage') { el.value = st.tplId; return r2OpenManage(); }
       if (st.edited.size && !confirm('Switch templates and drop your unsaved changes?')) { el.value = st.tplId; return; }
       st.tplId = el.value; r2LoadValues(); return r2Render();
+    }
+    if (el.id === 'r2Preview') {
+      st.clientIds = [el.value === 'sample' ? 'sample' : +el.value]; st.single = el.value === 'sample' ? null : +el.value; st.excluded = {};
+      return r2Render();
     }
     if (el.id === 'r2Through') { st.through = +el.value; r2Paper(); return r2VarsList(); }
     if (el.id === 'r2SkipEmpty') { st.skipEmpty = el.checked; return r2Paper(); }
@@ -4260,12 +4420,10 @@ function r2Mount(modalRoot) {
     if (set) { r2SetValue(set.dataset.r2set, set.dataset.v); set.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === set)); r2Paper(); r2Tags(); return; }
     const un = t.closest('[data-r2undo]');
     if (un) {
-      const k = un.dataset.r2undo; st.values[k] = r2Effective(st.tplId, r2Client())[k]; st.edited.delete(k);
+      const k = un.dataset.r2undo; st.values[k] = r2Effective(st.tplId)[k]; st.edited.delete(k);
       const el = root.querySelector(`[data-r2="${CSS.escape(k)}"]`); if (el) el.value = st.values[k] ?? '';
       r2Paper(); r2Tags(); return;
     }
-    const ut = t.closest('[data-r2usetpl]');
-    if (ut) { e.preventDefault(); return r2UseTemplate(ut.dataset.r2usetpl); }
     const mv = t.closest('[data-r2move]');
     if (mv) { const [id, d] = mv.dataset.r2move.split(':'); return r2Move(id, +d); }
     const j = t.closest('[data-r2jump]');
@@ -4306,114 +4464,202 @@ function r2Move(id, d) {
   order.splice(j, 0, order.splice(i, 1)[0]);
   r2SetValue('order', order); r2Render();
 }
-/** Persist edited keys. to = 'client' | 'template' */
-function r2Save(to) {
-  const st = ui.modal, c = r2Client(), keys = [...st.edited];
-  if (!keys.length) return;
-  const store = r2Store(), tpl = store.list.find(t => t.id === st.tplId);
-  mutate(to === 'client' ? `Report wording for ${c.name}` : `Template “${tpl.name}”`, () => {
-    if (to === 'template') {
-      keys.forEach(k => { tpl.values[k] = st.values[k]; });
-      setSetting('r2_templates', JSON.stringify(store));
-      if (c) {   // what was just saved to the template now applies to this client too
-        const rec = r2ClientRec(c), o = (rec.overrides = rec.overrides || {})[st.tplId] || {};
-        keys.forEach(k => delete o[k]); rec.overrides[st.tplId] = o;
-        setSetting(`r2_client:${c.uuid}`, JSON.stringify(rec));
-      }
-    } else {
-      const rec = r2ClientRec(c), o = (rec.overrides = rec.overrides || {})[st.tplId] || {};
-      const tv = r2TemplateValues(tpl);
-      keys.forEach(k => { if (JSON.stringify(tv[k]) === JSON.stringify(st.values[k])) delete o[k]; else o[k] = st.values[k]; });
-      rec.overrides[st.tplId] = o;
-      setSetting(`r2_client:${c.uuid}`, JSON.stringify(rec));
-    }
-  });
-  st.edited.clear();
-  r2Tags();
-  toast(to === 'client' ? `Saved for ${c.name} only.` : `Saved to “${tpl.name}” for every client using it.`, 'Undo', undo, 6000);
-}
-function r2UseTemplate(k) {
-  const st = ui.modal, c = r2Client(); if (!c) return;
-  const rec = r2ClientRec(c), o = (rec.overrides || {})[st.tplId] || {};
-  delete o[k]; rec.overrides[st.tplId] = o;
-  mutate(`${r2FieldName(k)} back to template for ${c.name}`, () => setSetting(`r2_client:${c.uuid}`, JSON.stringify(rec)));
-  st.values[k] = r2Effective(st.tplId, c)[k]; st.edited.delete(k);
-  r2Render();
-  toast(`${r2FieldName(k)} now follows the template.`, 'Undo', undo, 6000);
+/** Save under the name in the name box: the same template, another one with that name (replaced), or a new one. */
+function r2Save() {
+  const st = ui.modal, T = r2SaveTarget();
+  if (!T.name || (T.isCur && !st.edited.size)) return;
+  if (T.hit && !T.isCur && !confirm(`Replace the template “${T.hit.name}” in ${T.owner ? `${r2FolderName(T.owner)}’s templates` : 'Default templates'} with what you see now?`)) return;
+  const s = r2Store(), c = st.tplMode ? null : r2Client();
+  const values = r2Compact(T.cur.base, st.values);
+  let target = T.hit && s.list.find(t => t.id === T.hit.id);
+  if (target) { target.values = values; target.base = T.cur.base; }
+  else { target = { id: r2NewId(), name: T.name, base: T.cur.base, owner: T.owner || null, values }; s.list.push(target); }
+  // Saving changes to the default a client uses makes that client's own copy, and the client switches to it
+  const switchUse = c && !T.isCur && !T.cur.owner && r2InUse(c, s) === T.cur.id;
+  st.tplId = target.id; st.edited.clear();
+  const where = T.owner ? `${r2FolderName(T.owner)}’s templates` : 'Default templates';
+  r2SaveStore(s, T.isCur ? `Template “${target.name}”` : T.hit ? `Replace template “${target.name}”` : `New template “${target.name}”`, () => { if (switchUse) r2SetUse(c, target.id); });
+  r2LoadValues(); r2Render();
+  toast(T.isCur ? `Saved “${target.name}”.` : `Saved “${target.name}” to ${where}.${switchUse ? ` ${c.name} now uses it.` : ''}`, 'Undo', undo, 6000);
 }
 function r2MakeDefault() {
-  const st = ui.modal, c = r2Client(), store = r2Store();
-  if (c) { const rec = r2ClientRec(c); rec.template = st.tplId; mutate(`${c.name} uses “${r2Tpl(st.tplId).name}”`, () => setSetting(`r2_client:${c.uuid}`, JSON.stringify(rec))); }
-  else { store.default = st.tplId; r2SaveStore(store, 'Default report template'); }
+  const st = ui.modal, c = r2Client(); if (!c) return;
+  mutate(`${c.name} uses “${r2Tpl(st.tplId).name}”`, () => r2SetUse(c, st.tplId));
   r2Render();
+}
+function r2OpenManage() {
+  const st = ui.modal;
+  if (st.edited.size && !confirm('Leave the report and drop your unsaved changes?')) return;
+  const c = r2Client();
+  r2ManageModal(st.clientIds, { open: c ? [c.uuid] : [] });
 }
 /** Called after undo / live sync while the editor is open: keep unsaved edits, refresh everything else. */
 function r2Refresh() {
-  const st = ui.modal, keep = {};
+  const st = ui.modal, keep = {}, name = st.name;
   st.edited.forEach(k => { keep[k] = st.values[k]; });
-  if (!r2Store() || !r2Store().list.some(t => t.id === st.tplId)) { r2EnsureStore(); st.tplId = r2Store().default; }
+  r2EnsureStore();
+  if (st.tplId !== '__own' && !r2Store().list.some(t => t.id === st.tplId)) {
+    if (st.tplMode) { toast('That template was deleted.'); return r2ManageModal(st.mgr && st.mgr.back, st.mgr); }
+    const c = r2Client(); st.tplId = c ? r2InUse(c) : '__own'; st.edited.clear();
+  }
   const ed = [...st.edited];
   r2LoadValues();
+  if (ed.length) st.name = name;
   ed.forEach(k => r2SetValue(k, keep[k]));
   r2Render();
 }
 
-/* ---------- managing templates ---------- */
-function r2ManageModal(prevClientIds = ui.modal && ui.modal.clientIds) {
+/* ---------- managing templates ----------
+   Default templates on top, then a folder per client that has its own, then which template each client uses. */
+function r2ManageModal(back = null, prev = {}) {
   r2EnsureStore();
-  const store = r2Store();
-  const back = prevClientIds;
-  ui.modal = { kind: 'r2manage', back };
-  const users = id => getClients(true).filter(c => (r2ClientRec(c).template || store.default) === id).length;
+  const store = r2Store(), clients = getClients(true);
+  const open = new Set(prev.open || []);
+  ui.modal = { kind: 'r2manage', back, open: [...open], statusOpen: prev.statusOpen ?? true };
+  const usersOf = id => clients.filter(c => r2InUse(c, store) === id);
+  const names = list => (list.length ? `Used by ${list.length > 3 ? `${list.slice(0, 3).map(c => esc(c.name)).join(', ')} and ${list.length - 3} more` : list.map(c => esc(c.name)).join(', ')}` : 'Not used by any client');
+  const row = t => {
+    const main = t.id === store.default, u = usersOf(t.id);
+    return `<div class="tpl-row" data-tpl="${esc(t.id)}">
+      <div class="tpl-main"><div class="tpl-name">${esc(t.name)}${main ? ' <span class="pill ready">main default</span>' : ''}</div>
+        <div class="tpl-meta">${names(u)}${!t.owner && !main ? ` · <button class="link" data-r2m="main">★ Make main default</button>` : ''}</div></div>
+      <div class="tpl-actions">
+        <button class="btn sm" data-r2m="edit">Edit</button><button class="btn sm" data-r2m="rename">Rename</button><button class="btn sm" data-r2m="dup">Duplicate</button><button class="btn sm danger" data-r2m="del" ${main ? 'disabled title="Make another template the main default first"' : ''}>Delete</button>
+      </div></div>`;
+  };
+  const folders = clients.filter(c => r2Owned(c.uuid, store).length);
+  const useSelect = c => `<select class="input" data-r2use="${esc(c.uuid)}">
+      ${r2Owned(c.uuid, store).length ? `<optgroup label="${esc(c.name)}’s templates">${r2Owned(c.uuid, store).map(t => `<option value="${esc(t.id)}" ${r2InUse(c, store) === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</optgroup>` : ''}
+      <optgroup label="Default templates">${r2Defaults(store).map(t => `<option value="${esc(t.id)}" ${r2InUse(c, store) === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</optgroup></select>`;
   openModal({
     title: 'Report templates',
     size: 'wide',
-    body: `<div class="hint" style="margin-top:0;margin-bottom:12px">A template holds the wording, sections, snippets and layout. Each client uses one template and can customize any field for itself in the report editor.</div>
-      <div class="tpl-list">${store.list.map(t => {
-        const diff = Object.keys(t.values).filter(k => JSON.stringify(t.values[k]) !== JSON.stringify(r2Builtin(t.base)[k]));
-        return `<div class="tpl-row" style="flex-wrap:wrap">
-          <input class="input" data-r2name="${esc(t.id)}" value="${esc(t.name)}" style="max-width:240px">
-          ${t.id === store.default ? '<span class="pill ready">default</span>' : `<button class="btn sm ghost" data-r2default="${esc(t.id)}">Make default</button>`}
-          <span class="muted" style="font-size:12px">${users(t.id)} client${users(t.id) === 1 ? '' : 's'} · started from ${esc({ client: 'Letter to client', partner: 'Missing-items list', internal: 'Internal checklist' }[t.base])} · ${diff.length} field${diff.length === 1 ? '' : 's'} changed</span>
-          <span class="spacer"></span>
-          <button class="btn sm" data-r2dup="${esc(t.id)}">Duplicate</button>
-          ${diff.length ? `<button class="btn sm" data-r2restoreall="${esc(t.id)}">Restore built-in wording…</button>` : ''}
-          ${store.list.length > 1 && t.id !== store.default ? `<button class="btn sm danger" data-r2del="${esc(t.id)}">Delete</button>` : ''}
-          ${diff.length ? `<details style="flex-basis:100%;margin-top:6px"><summary class="muted" style="cursor:pointer;font-size:12px">Show what differs from built-in</summary>
-            ${diff.map(k => `<div class="r2-diff"><div style="display:flex;gap:8px;align-items:center"><b>${esc(r2FieldName(k))}</b><span class="spacer"></span><button class="btn sm ghost" data-r2restore1="${esc(t.id)}|${esc(k)}">Restore built-in</button></div>
-              <div class="r2-diff-cols"><div><span class="muted">Template</span><br>${esc(JSON.stringify(t.values[k]).replace(/^"|"$/g, '').replace(/\\n/g, '\n'))}</div><div><span class="muted">Built-in</span><br>${esc(JSON.stringify(r2Builtin(t.base)[k] ?? '').replace(/^"|"$/g, '').replace(/\\n/g, '\n'))}</div></div></div>`).join('')}</details>` : ''}
-        </div>`; }).join('')}</div>
-      <div class="hint">Restoring built-in wording affects every client using the template, except fields a client customized. Everything here can be undone with Ctrl+Z.</div>`,
+    keepScroll: !!prev.kind,
+    body: `<div class="tpl-intro"><div class="hint" style="margin:0">Default templates are shared: every client using one updates when you change it here. A client gets its own copy when you save in that client’s report, and from then on default changes don’t reach it.</div>
+        <button class="btn sm primary" data-r2m="new">+ New template</button></div>
+      <div class="section-title">Default templates</div>
+      <div class="tpl-list">${r2Defaults(store).map(row).join('')}</div>
+      <div class="section-title">Client templates</div>
+      ${folders.length ? folders.map(c => `<details class="tpl-folder" data-folder="${esc(c.uuid)}" ${open.has(c.uuid) ? 'open' : ''}>
+          <summary><b>${esc(c.name)}</b>${c.archived ? ' <span class="muted">(archived)</span>' : ''} <span class="muted">· ${r2Owned(c.uuid, store).length} template${r2Owned(c.uuid, store).length === 1 ? '' : 's'} · uses “${esc(r2Tpl(r2InUse(c, store)).name)}”</span></summary>
+          <div class="tpl-list">${r2Owned(c.uuid, store).map(row).join('')}</div></details>`).join('')
+        : '<div class="hint" style="margin-top:0">No client has its own template yet. Save in a client’s report, or duplicate a default to a client.</div>'}
+      <details class="tpl-folder tpl-status" id="r2Status" ${ui.modal.statusOpen ? 'open' : ''}><summary><b>Which template each client uses</b></summary>
+        <div class="tpl-status-body">
+          <div class="tpl-setall"><span>Set every client to</span><select class="input" id="r2SetAll">${r2Defaults(store).map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select><button class="btn sm" data-r2m="setall">Apply</button></div>
+          <table class="tpl-table"><thead><tr><th>Client</th><th>Template</th><th>Default changes</th></tr></thead><tbody>
+          ${clients.map(c => { const t = r2Tpl(r2InUse(c, store)); return `<tr><td>${esc(c.name)}${c.archived ? ' <span class="muted">(archived)</span>' : ''}</td><td>${useSelect(c)}</td>
+            <td>${t.owner ? '<span class="pill plain" title="This client uses its own copy">Own copy · not affected</span>' : '<span class="pill ready" title="This client uses a default template">Follows default · updates automatically</span>'}</td></tr>`; }).join('')}
+          </tbody></table></div></details>
+      <div class="hint">Everything here can be undone with Ctrl+Z.</div>`,
     footer: `${back ? '<button class="btn" data-action="r2-manage-back">‹ Back to report</button>' : ''}<span class="spacer"></span><button class="btn primary" data-action="modal-close">Done</button>`,
     onMount: modalRoot => {
       const root = modalRoot.querySelector('.modal-overlay');
+      root.addEventListener('toggle', e => {
+        const d = e.target; if (!d.matches || !d.matches('details')) return;
+        if (d.id === 'r2Status') { ui.modal.statusOpen = d.open; return; }
+        const set = new Set(ui.modal.open); d.open ? set.add(d.dataset.folder) : set.delete(d.dataset.folder); ui.modal.open = [...set];
+      }, true);
       root.addEventListener('change', e => {
-        const n = e.target.dataset.r2name; if (!n) return;
-        const s = r2Store(), t = s.list.find(x => x.id === n), name = e.target.value.trim();
-        if (name && name !== t.name) { t.name = name; r2SaveStore(s, `Rename template to “${name}”`); }
+        const u = e.target.dataset.r2use; if (!u) return;
+        const c = r2ClientByUuid(u), t = r2Tpl(e.target.value);
+        mutate(`${c.name} uses “${t.name}”`, () => r2SetUse(c, t.id));
       });
       root.addEventListener('click', e => {
-        const d = e.target.closest('[data-r2default],[data-r2dup],[data-r2del],[data-r2restoreall],[data-r2restore1]'); if (!d) return;
-        const s = r2Store();
-        if (d.dataset.r2default) { s.default = d.dataset.r2default; r2SaveStore(s, 'Default report template'); }
-        else if (d.dataset.r2dup) {
-          const t = s.list.find(x => x.id === d.dataset.r2dup), id = uuid().slice(0, 8);
-          s.list.push({ id, name: `${t.name} (copy)`, base: t.base, values: JSON.parse(JSON.stringify(t.values)) });
-          r2SaveStore(s, `Duplicate “${t.name}”`);
-        } else if (d.dataset.r2del) {
-          const t = s.list.find(x => x.id === d.dataset.r2del);
-          if (!confirm(`Delete the template “${t.name}”? Clients using it switch to the default template.`)) return;
-          s.list = s.list.filter(x => x.id !== t.id); r2SaveStore(s, `Delete template “${t.name}”`);
-        } else if (d.dataset.r2restoreall) {
-          const t = s.list.find(x => x.id === d.dataset.r2restoreall);
-          if (!confirm(`Restore the built-in wording and settings for every field in “${t.name}”?\n\nEvery client using it is affected, except fields a client customized.`)) return;
-          t.values = {}; r2SaveStore(s, `Restore built-in “${t.name}”`);
-        } else if (d.dataset.r2restore1) {
-          const [id, k] = d.dataset.r2restore1.split('|'), t = s.list.find(x => x.id === id);
-          if (!confirm(`Restore the built-in “${r2FieldName(k)}” in “${t.name}”?`)) return;
-          delete t.values[k]; r2SaveStore(s, `Restore built-in ${r2FieldName(k)}`);
+        const b = e.target.closest('[data-r2m]'); if (!b || b.disabled) return;
+        const act = b.dataset.r2m, s = r2Store(), id = b.closest('[data-tpl]')?.dataset.tpl, t = s.list.find(x => x.id === id);
+        if (act === 'new') return r2CopyDialog(null);
+        if (act === 'setall') {
+          const d = r2Tpl($('r2SetAll').value);
+          if (!confirm(`Set every client to the default template “${d.name}”?\n\nClients’ own templates are kept in their folders, just not used.`)) return;
+          return mutate(`Every client uses “${d.name}”`, () => getClients(true).forEach(c => r2SetUse(c, d.id)));
+        }
+        if (!t) return;
+        if (act === 'edit') return r2EditTemplate(t.id, ui.modal);
+        if (act === 'main') { s.default = t.id; return r2SaveStore(s, `Main default template “${t.name}”`); }
+        if (act === 'dup') return r2CopyDialog(t);
+        if (act === 'rename') return r2Dialog({
+          title: 'Rename template', ok: 'Rename',
+          body: `<div class="field"><label class="lbl">Name</label><input class="input" id="dlgName" value="${esc(t.name)}"></div>`,
+          onOk: dlg => {
+            const name = dlg.querySelector('#dlgName').value.trim();
+            if (!name) return 'Type a name.';
+            const clash = r2FindByName(t.owner, name, s);
+            if (clash && clash.id !== t.id) return `${r2FolderName(t.owner)} already has a template named “${clash.name}”.`;
+            if (name !== t.name) { t.name = name; r2SaveStore(s, `Rename template to “${name}”`); }
+          }
+        });
+        if (act === 'del') {
+          const u = usersOf(t.id);
+          return r2Dialog({
+            title: 'Delete template', ok: 'Delete', danger: true,
+            body: `<p style="margin-top:0">Delete <b>${esc(t.name)}</b> from ${t.owner ? `${esc(r2FolderName(t.owner))}’s templates` : 'Default templates'}?</p>
+              ${u.length ? `<p>${u.map(c => esc(c.name)).join(', ')} ${u.length === 1 ? 'uses' : 'use'} it and will switch to the main default, “${esc(r2Tpl(s.default).name)}”.</p>` : ''}
+              <p class="muted" style="margin-bottom:0">You can undo this with Ctrl+Z.</p>`,
+            onOk: () => {
+              s.list = s.list.filter(x => x.id !== t.id);
+              r2SaveStore(s, `Delete template “${t.name}”`, () => u.forEach(c => r2SetUse(c, '')));
+            }
+          });
         }
       });
+    }
+  });
+}
+/** A small dialog inside the open window. onOk returns an error message to keep it open. */
+function r2Dialog({ title, body, ok, danger = false, onOk }) {
+  const host = document.querySelector('#modalRoot .modal'); if (!host) return;
+  host.querySelector('.r2-dlg-back')?.remove();
+  host.insertAdjacentHTML('beforeend', `<div class="r2-dlg-back"><div class="r2-dlg" role="dialog" aria-modal="true"><h3>${esc(title)}</h3>${body}
+    <div class="r2-dlg-err" id="dlgErr"></div><div class="r2-dlg-foot"><button class="btn" data-dlg="cancel">Cancel</button><button class="btn ${danger ? 'danger-solid' : 'primary'}" data-dlg="ok">${esc(ok)}</button></div></div></div>`);
+  const back = host.querySelector('.r2-dlg-back'), dlg = back.querySelector('.r2-dlg');
+  const close = () => back.remove();
+  const go = () => { const err = onOk(dlg); if (err) { dlg.querySelector('#dlgErr').textContent = err; return; } close(); };
+  back.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('[data-dlg]'); if (e.target === back || (b && b.dataset.dlg === 'cancel')) close(); else if (b) go(); });
+  back.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+    if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') { e.preventDefault(); go(); }
+  });
+  setTimeout(() => (dlg.querySelector('input:not([type=checkbox]):not([type=radio])') || dlg.querySelector('[data-dlg="ok"]')).focus(), 20);
+}
+const R2_BUILTINS = [['client', 'Letter to client'], ['partner', 'Missing-items list'], ['internal', 'Internal checklist']];
+/** New template (src = null: blank, a built-in or a default) or Duplicate (src = that template), to the defaults or chosen clients. */
+function r2CopyDialog(src) {
+  const s = r2Store(), clients = getClients(true);
+  const owner = src && src.owner;
+  r2Dialog({
+    title: src ? `Duplicate “${src.name}”` : 'New template', ok: src ? 'Duplicate' : 'Create',
+    body: `<div class="field"><label class="lbl">Name</label><input class="input" id="dlgName" value="${esc(src ? (owner ? src.name : `${src.name} (copy)`) : '')}" placeholder="e.g. Year-end letter"></div>
+      ${src ? '' : `<div class="field"><label class="lbl">Start from</label><select class="input" id="dlgFrom">
+        <option value="blank">Blank (empty letter wording, standard item lines)</option>
+        <optgroup label="Default templates">${r2Defaults(s).map(t => `<option value="tpl:${esc(t.id)}">${esc(t.name)}</option>`).join('')}</optgroup>
+        <optgroup label="Built-in starting points">${R2_BUILTINS.map(([b, n]) => `<option value="base:${b}">${esc(n)} (as shipped)</option>`).join('')}</optgroup></select></div>`}
+      <div class="field"><label class="lbl">Put it in</label>
+        <label class="check"><input type="radio" name="dlgDest" value="defaults" ${owner ? '' : 'checked'}> Default templates</label>
+        <label class="check"><input type="radio" name="dlgDest" value="clients" ${owner ? 'checked' : ''}> These clients’ templates:</label>
+        <div class="dlg-clients">${clients.map(c => `<label class="check"><input type="checkbox" data-dlgc="${esc(c.uuid)}" ${c.uuid === owner ? 'checked' : ''}> ${esc(c.name)}${c.archived ? ' <span class="muted">(archived)</span>' : ''}</label>`).join('')}</div>
+        <label class="check" style="margin-top:6px"><input type="checkbox" id="dlgUse" checked> Those clients use it from now on</label></div>`,
+    onOk: dlg => {
+      const name = dlg.querySelector('#dlgName').value.trim();
+      if (!name) return 'Type a name.';
+      const toDefaults = dlg.querySelector('[name=dlgDest]:checked').value === 'defaults';
+      const owners = toDefaults ? [null] : [...dlg.querySelectorAll('[data-dlgc]:checked')].map(x => x.dataset.dlgc);
+      if (!owners.length) return 'Tick at least one client.';
+      const clash = owners.filter(o => r2FindByName(o, name, s));
+      if (clash.length) return `A template named “${name}” already exists in ${clash.map(r2FolderName).join(', ')}. Pick another name.`;
+      let base = 'client', values = {};
+      const from = src ? `tpl:${src.id}` : dlg.querySelector('#dlgFrom').value;
+      if (from === 'blank') values = { title: '', intro: '', closing: '' };
+      else if (from.startsWith('base:')) base = from.slice(5);
+      else { const t = s.list.find(x => x.id === from.slice(4)); base = t.base; values = JSON.parse(JSON.stringify(t.values)); }
+      const use = !toDefaults && dlg.querySelector('#dlgUse').checked;
+      const made = owners.map(o => { const t = { id: r2NewId(), name, base, owner: o, values: JSON.parse(JSON.stringify(values)) }; s.list.push(t); return t; });
+      const prev = ui.modal;
+      prev.open = [...new Set([...(prev.open || []), ...owners.filter(Boolean)])];
+      r2SaveStore(s, src ? `Duplicate “${src.name}”` : `New template “${name}”`, () => {
+        if (use) made.forEach(t => { const c = r2ClientByUuid(t.owner); if (c) r2SetUse(c, t.id); });
+      });
+      toast(toDefaults ? `Added “${name}” to Default templates.` : `Added “${name}” to ${owners.length} client${owners.length === 1 ? '' : 's'}.`, 'Undo', undo, 6000);
     }
   });
 }
@@ -4815,7 +5061,12 @@ function applyTheme(t) { document.documentElement.setAttribute('data-theme', t);
 async function handleAction(action, el, ev) {
   const accId = el.dataset.acc && el.dataset.acc !== 'payroll' ? +el.dataset.acc : null;
   switch (action) {
-    case 'menu': $('fileMenu').classList.toggle('open'); return;
+    case 'menu': {
+      const id = el.dataset.menu || 'fileMenu';
+      if (id === 'reportMenu' && !betaOn()) return handleAction('report-all', el, ev);   // the legacy report has no templates to manage
+      document.querySelectorAll('.menu.open').forEach(m => { if (m.id !== id) m.classList.remove('open'); });
+      $(id).classList.toggle('open'); return;
+    }
     case 'db-new': return actNewDb();
     case 'db-open': return actOpenDb();
     case 'db-reconnect': return actReconnect();
@@ -4961,7 +5212,9 @@ async function handleAction(action, el, ev) {
     case 'report-all': return (betaOn() ? report2Modal : reportModal)(getClients(false).map(c => c.id));
     case 'report-client': return (betaOn() ? report2Modal : reportModal)([ui.clientId]);
     case 'r2-legacy': { const ids = ui.modal.clientIds; if (!userCloseModal()) return; return reportModal(ids); }
-    case 'r2-save': return r2Save(el.dataset.to);
+    case 'r2-save': return r2Save();
+    case 'r2-open-manage': return r2OpenManage();
+    case 'r2-tpl-back': { const st = ui.modal; if (st.edited.size && !confirm('Go back and drop your unsaved changes?')) return; return r2ManageModal(st.mgr && st.mgr.back, st.mgr || {}); }
     case 'r2-size': return r2SetSize(el.dataset.r2size);
     case 'r2-make-default': return r2MakeDefault();
     case 'r2-email': return r2EmailModal();
@@ -4985,9 +5238,9 @@ async function handleAction(action, el, ev) {
 
 document.addEventListener('click', ev => {
   const el = ev.target.closest('[data-action]');
-  if (!ev.target.closest('.menu-wrap')) $('fileMenu').classList.remove('open');
+  document.querySelectorAll('.menu.open').forEach(m => { if (!m.parentElement.contains(ev.target)) m.classList.remove('open'); });
   if (!el || el.tagName === 'SELECT' || el.tagName === 'INPUT') return;
-  if (el.closest('.menu')) $('fileMenu').classList.remove('open');
+  if (el.closest('.menu')) document.querySelectorAll('.menu.open').forEach(m => m.classList.remove('open'));
   handleAction(el.dataset.action, el, ev).catch(e => { console.error(e); alert(e.message || e); });
 });
 document.addEventListener('change', ev => {
