@@ -57,7 +57,7 @@ Dockerfile, .dockerignore, requirements.txt (empty)  Optional container route; n
 - **Sign-in:** HTTP Basic auth, only when `TRACKER_PASSWORD` is set. Username `tracker`, or `TRACKER_USER`. With no password, only the PC itself can connect.
 - **sql.js** comes from a CDN and is cached in `data/vendor/`, served at `/vendor/`.
 
-### Database schema (`SCHEMA_VERSION = 3`, in `index.html`)
+### Database schema (`SCHEMA_VERSION = 5`, in `index.html`)
 
 On load, `migrate()` and `ensureColumn` upgrade older files automatically.
 
@@ -65,7 +65,7 @@ On load, `migrate()` and `ensureColumn` upgrade older files automatically.
 |---|---|
 | `settings` | Key/value app settings (see below). |
 | `clients` | `uuid`, `name`, `notes`, `archived`, `start_ym` (nothing expected before this month). |
-| `accounts` | One row per account of a client: `uuid`, `client_id`, `type`, `institution`, `last4`, `opened`, `closed`, `has_gl`, `has_checks`, `closing_day`, `arrival_days`, `sort_order`. |
+| `accounts` | One row per account of a client: `uuid`, `client_id`, `type`, `institution`, `last4`, `opened`, `closed`, `has_gl`, `has_checks`, `closing_day`, `close_next` (1 = month M's statement closes on the closing day of M+1, so no year-end carry-over), `arrival_days`, `sort_order`. |
 | `periods` | One row per account per month (`month` is 0–11): `stmt_status`, `gl_status`, `reconciled`, `reconciled_on`, `begin_bal` (NULL = carry forward), `end_bal`, `gl_bal`, `note`, `skipped`. **Money is stored as integer cents.** |
 | `check_series`, `checks` | Check series per account. Check `state` is `entered`, `cleared` or `void`, with `entered_ym` and `cleared_ym`. |
 | `payroll_setup`, `payroll_runs` | Weekly payroll per client; each pay date has a status. |
