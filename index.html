@@ -664,7 +664,7 @@ const SQLJS_CDNS = [
   `https://cdnjs.cloudflare.com/ajax/libs/sql.js/${SQLJS_VERSION}/`,
   `https://cdn.jsdelivr.net/npm/sql.js@${SQLJS_VERSION}/dist/`
 ];
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const MONTHS_LONG = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const WEEKDAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
@@ -733,6 +733,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   has_gl INTEGER NOT NULL DEFAULT 1, -- 1 = this account has its own general ledger
   has_checks INTEGER NOT NULL DEFAULT 0,
   closing_day INTEGER,               -- statement closing day 1-31 (NULL = month-end)
+  close_next INTEGER NOT NULL DEFAULT 0, -- 1 = month M's statement closes on the closing day of M+1
   arrival_days INTEGER NOT NULL DEFAULT 7, -- statement normally in hand N days after closing
   notes TEXT NOT NULL DEFAULT '',
   sort_order INTEGER NOT NULL DEFAULT 0,
@@ -1000,6 +1001,7 @@ function migrate() {
   ensureColumn('accounts', 'has_checks', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('accounts', 'closing_day', 'INTEGER');
   ensureColumn('accounts', 'arrival_days', 'INTEGER NOT NULL DEFAULT 7');
+  ensureColumn('accounts', 'close_next', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('periods', 'begin_bal', 'INTEGER');
   ensureColumn('periods', 'end_bal', 'INTEGER');
   ensureColumn('periods', 'gl_bal', 'INTEGER');
@@ -1050,10 +1052,10 @@ function insertClient({ name, notes = '', archived = 0, uuid: u = null, start_ym
   return lastId();
 }
 function insertAccount(a) {
-  run(`INSERT INTO accounts (uuid, client_id, name, type, institution, last4, opened, closed, has_gl, has_checks, closing_day, arrival_days, notes, sort_order)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  run(`INSERT INTO accounts (uuid, client_id, name, type, institution, last4, opened, closed, has_gl, has_checks, closing_day, close_next, arrival_days, notes, sort_order)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     [a.uuid || uuid(), a.client_id, a.name, a.type || 'checking', a.institution || '', a.last4 || '', a.opened || null, a.closed || null,
-     a.has_gl ?? (groupOf(a.type) === 'bank' ? 1 : 0), a.has_checks ? 1 : 0, a.closing_day || null, a.arrival_days ?? 7, a.notes || '', a.sort_order ?? 0]);
+     a.has_gl ?? (groupOf(a.type) === 'bank' ? 1 : 0), a.has_checks ? 1 : 0, a.closing_day || null, a.close_next ? 1 : 0, a.arrival_days ?? 7, a.notes || '', a.sort_order ?? 0]);
   return lastId();
 }
 function insertSeries(s) {
@@ -1644,11 +1646,17 @@ function recKind(acc, p) {
 }
 
 /* Statement closing dates */
+/** Year and month the statement labelled (y, m) closes in: the same month, or the next one when the account closes the following month. */
+function closeYM(acc, y, m) {
+  if (!acc.close_next) return [y, m];
+  return m === 11 ? [y + 1, 0] : [y, m + 1];
+}
 function closeDay(acc, y, m) {
-  const last = new Date(y, m + 1, 0).getDate();
+  const [cy, cm] = closeYM(acc, y, m);
+  const last = new Date(cy, cm + 1, 0).getDate();
   return acc.closing_day ? Math.min(acc.closing_day, last) : last;
 }
-const closeDate = (acc, y, m) => new Date(y, m, closeDay(acc, y, m));
+const closeDate = (acc, y, m) => { const [cy, cm] = closeYM(acc, y, m); return new Date(cy, cm, closeDay(acc, y, m)); };
 function periodRange(acc, y, m) {
   const prev = m === 0 ? closeDate(acc, y - 1, 11) : closeDate(acc, y, m - 1);
   const start = new Date(prev.getFullYear(), prev.getMonth(), prev.getDate() + 1);
@@ -1660,7 +1668,8 @@ function isOverdue(acc, p, y, m) {
   const d = dueDate(acc, y, m);
   return new Date() > new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
 }
-const midMonthClose = acc => acc.closing_day && acc.closing_day < 28;
+/** Late-December activity lands on next year's January statement (not when each month runs to the following month's close). */
+const midMonthClose = acc => acc.closing_day && acc.closing_day < 28 && !acc.close_next;
 /** Year-to-date mode only counts statements whose period has already closed. */
 function countsToward(acc, y, m, mode = progressMode()) {
   if (mode === 'full') return true;
@@ -2207,7 +2216,7 @@ function accountCardHTML(acc, map) {
   const s = accountStats(acc, map, y);
   const cur = y === TODAY_YEAR ? TODAY_MONTH : -1;
   const today = m => (m === cur ? ' today' : '');
-  const meta = [acc.institution, acc.last4 ? `••${acc.last4}` : '', acc.closing_day ? `closes on the ${ordinal(acc.closing_day)}` : '',
+  const meta = [acc.institution, acc.last4 ? `••${acc.last4}` : '', acc.closing_day ? `closes on the ${ordinal(acc.closing_day)}${acc.close_next ? ' of the next month' : ''}` : acc.close_next ? 'closes at the end of the next month' : '',
     acc.opened ? `from ${fmtYM(acc.opened)}` : '', acc.closed ? `closed ${fmtYM(acc.closed)}` : '', acc.no_gl_year ? `no GL in ${y}` : acc.has_gl ? '' : 'no GL'].filter(Boolean).join(' · ');
   const anyActive = MONTHS.some((_, m) => isActiveMonth(acc, y, m));
 
@@ -2215,7 +2224,7 @@ function accountCardHTML(acc, map) {
   for (let m = 0; m < 12; m++) {
     const active = isActiveMonth(acc, y, m);
     const b = active ? balanceInfo(acc, map, m) : null;
-    const label = acc.closing_day ? `${MONTHS[m]} ${closeDay(acc, y, m)}` : MONTHS[m];
+    const label = acc.closing_day && !acc.close_next ? `${MONTHS[m]} ${closeDay(acc, y, m)}` : MONTHS[m];
     let tip = `Statement period ${periodRange(acc, y, m)}. Click for balances & notes.`;
     let ye = '';
     if (m === 11 && midMonthClose(acc)) { tip += `\nDec ${closeDay(acc, y, 11) + 1}–31 activity is on the January ${y + 1} statement.`; ye = '<span class="mh-ye">↪</span>'; }
@@ -2740,7 +2749,7 @@ function saveClientFromModal(clientId) {
 /* ---------- Add / edit account ---------- */
 function accountModal(clientId, accId = null) {
   const a = accId ? one('SELECT * FROM accounts WHERE id = ?', [accId])
-    : { name: '', type: 'checking', institution: '', last4: '', opened: '', closed: '', notes: '', has_gl: 1, has_checks: 0, closing_day: null, arrival_days: 7, uuid: '' };
+    : { name: '', type: 'checking', institution: '', last4: '', opened: '', closed: '', notes: '', has_gl: 1, has_checks: 0, closing_day: null, close_next: 0, arrival_days: 7, uuid: '' };
   const cid = a.client_id || clientId;
   const client = one('SELECT name FROM clients WHERE id = ?', [cid]);
   const typeCol = g => `<div class="type-col ${g}"><h4>${GROUPS[g].icon} ${GROUPS[g].label.replace(' Accounts', '')}</h4>
@@ -2769,6 +2778,8 @@ function accountModal(clientId, accId = null) {
         <div class="field"><label>Usually in hand after</label><input type="number" min="0" max="90" class="input" id="aArrive" value="${a.arrival_days ?? 7}"><div class="hint">Days after closing before it's flagged overdue.</div></div>
         <div></div>
       </div>
+      <label class="check"><input type="checkbox" id="aCloseNext" ${a.close_next ? 'checked' : ''}> Each month's statement <b>closes the following month</b></label>
+      <div class="hint" style="margin:-4px 0 12px 26px">e.g. closing day 15: January is the statement that closes Feb 15, and December closes Jan 15 of the next year, so the year has no December 16–31 left over. Off: January closes Jan 15. Changing this only moves dates and due dates; statuses already entered stay on the same months.</div>
       <div class="row3">
         <div class="field"><label>Opened (first month tracked)</label>${monthPicker('aOpened', a.opened, { blank: true, blankLabel: 'Always open' })}<div class="hint">First month this account has statements.</div></div>
         <div class="field"><label>Closed (last month tracked)</label>${monthPicker('aClosed', a.closed, { blank: true, blankLabel: 'Still open' })}<div class="hint">Last month with a statement. Months outside the range don't count.</div></div>
@@ -2794,17 +2805,18 @@ function saveAccountFromModal(clientId, accId) {
   const notes = $('aNotes').value.trim();
   const hasGl = $('aHasGl').checked ? 1 : 0, hasChecks = $('aHasChecks').checked ? 1 : 0;
   const cd = $('aClose').value.trim() ? parseInt($('aClose').value, 10) : null;
+  const closeNext = $('aCloseNext').checked ? 1 : 0;
   const arrive = $('aArrive').value.trim() ? parseInt($('aArrive').value, 10) : 7;
   if (cd != null && (cd < 1 || cd > 31)) return toast('Closing day must be between 1 and 31.');
   if (opened && closed && parseYM(closed) < parseYM(opened)) return toast('Closed month is before the opened month.');
   closeModal();
   let newId = accId;
   if (accId) {
-    mutate(`Edit account "${name}"`, () => run(`UPDATE accounts SET name=?, type=?, institution=?, last4=?, opened=?, closed=?, notes=?, has_gl=?, has_checks=?, closing_day=?, arrival_days=? WHERE id=?`,
-      [name, type, inst, last4, opened, closed, notes, hasGl, hasChecks, cd, arrive, accId]));
+    mutate(`Edit account "${name}"`, () => run(`UPDATE accounts SET name=?, type=?, institution=?, last4=?, opened=?, closed=?, notes=?, has_gl=?, has_checks=?, closing_day=?, close_next=?, arrival_days=? WHERE id=?`,
+      [name, type, inst, last4, opened, closed, notes, hasGl, hasChecks, cd, closeNext, arrive, accId]));
   } else {
     const order = one('SELECT COALESCE(MAX(sort_order), -1) + 1 AS n FROM accounts WHERE client_id = ?', [clientId]).n;
-    mutate(`Add account "${name}"`, () => { newId = insertAccount({ client_id: clientId, name, type, institution: inst, last4, opened, closed, notes, has_gl: hasGl, has_checks: hasChecks, closing_day: cd, arrival_days: arrive, sort_order: order }); });
+    mutate(`Add account "${name}"`, () => { newId = insertAccount({ client_id: clientId, name, type, institution: inst, last4, opened, closed, notes, has_gl: hasGl, has_checks: hasChecks, closing_day: cd, close_next: closeNext, arrival_days: arrive, sort_order: order }); });
   }
   if (hasChecks && newId && !getSeries(newId).length) seriesModal(newId);
 }
@@ -4750,7 +4762,7 @@ function parseCSV(text) {
 }
 
 const ACCOUNT_COLS = ['Client UUID', 'Client', 'Client Notes', 'Archived', 'Account UUID', 'Account', 'Account Type', 'Account Group', 'Institution', 'Last4',
-  'Has GL', 'Tracks Checks', 'Closing Day', 'Arrival Days', 'Opened', 'Closed', 'Year', 'Month', 'Statement Status', 'GL Status',
+  'Has GL', 'Tracks Checks', 'Closing Day', 'Closes Next Month', 'Arrival Days', 'Opened', 'Closed', 'Year', 'Month', 'Statement Status', 'GL Status',
   'Reconciled', 'Reconciled On', 'Beginning Balance', 'Ending Balance', 'GL Balance', 'Note', 'No Activity', 'No GL Year', 'Reconciled Basis', 'Client Start'];
 function buildAccountsCSV() {
   const lines = [csvLine(ACCOUNT_COLS)];
@@ -4767,7 +4779,7 @@ function buildAccountsCSV() {
           if (!isActiveMonth(a, y, m)) continue;
           const p = getP(map, a.id, m);
           lines.push(csvLine([...cpart, a.uuid, a.name, a.type, groupOf(a.type), a.institution, a.last4, a.has_gl ? 'yes' : 'no', a.has_checks ? 'yes' : 'no',
-            a.closing_day || '', a.arrival_days, a.opened || '', a.closed || '', y, MONTHS[m], p.stmt_status, a.has_gl ? p.gl_status : '',
+            a.closing_day || '', a.close_next ? 'yes' : 'no', a.arrival_days, a.opened || '', a.closed || '', y, MONTHS[m], p.stmt_status, a.has_gl ? p.gl_status : '',
             p.reconciled ? 'yes' : 'no', p.reconciled_on || '', moneyCSV(p.begin_bal), moneyCSV(p.end_bal), moneyCSV(p.gl_bal), p.note, p.skipped ? 'yes' : 'no',
             isNoGlYear(c.id, y) ? 'yes' : 'no', p.reconciled ? p.rec_basis || '' : '', c.start_ym || '']));
         }
@@ -4847,12 +4859,13 @@ function findOrCreateAccount(clientId, u, name, fields = {}) {
     if (fields.has_gl != null) { sets.push('has_gl = ?'); vals.push(fields.has_gl); }
     if (fields.has_checks != null) { sets.push('has_checks = ?'); vals.push(fields.has_checks); }
     if (fields.closing_day !== undefined) { sets.push('closing_day = ?'); vals.push(fields.closing_day); }
+    if (fields.close_next != null) { sets.push('close_next = ?'); vals.push(fields.close_next); }
     if (sets.length) run(`UPDATE accounts SET ${sets.join(', ')} WHERE id = ?`, [...vals, r.id]);
     return r.id;
   }
   const type = ACCOUNT_TYPES[fields.type] ? fields.type : guessType(name);
   return insertAccount({ uuid: u || null, client_id: clientId, name, type, institution: fields.institution, last4: fields.last4, opened: fields.opened || null, closed: fields.closed || null,
-    has_gl: fields.has_gl ?? (groupOf(type) === 'bank' ? 1 : 0), has_checks: fields.has_checks, closing_day: fields.closing_day, arrival_days: fields.arrival_days ?? 7 });
+    has_gl: fields.has_gl ?? (groupOf(type) === 'bank' ? 1 : 0), has_checks: fields.has_checks, closing_day: fields.closing_day, close_next: fields.close_next, arrival_days: fields.arrival_days ?? 7 });
 }
 
 function importCSVText(text) {
@@ -4938,6 +4951,7 @@ function importCSVText(text) {
           has_gl: idx('has gl') >= 0 ? (truthy(g(r, 'has gl')) ? 1 : 0) : null,
           has_checks: idx('tracks checks') >= 0 ? (truthy(g(r, 'tracks checks')) ? 1 : 0) : null,
           closing_day: idx('closing day') >= 0 ? (cd ? parseInt(cd, 10) : null) : undefined,
+          close_next: idx('closes next month') >= 0 ? (truthy(g(r, 'closes next month')) ? 1 : 0) : null,
           arrival_days: g(r, 'arrival days') ? parseInt(g(r, 'arrival days'), 10) : 7
         });
         const y = parseInt(g(r, 'year'), 10);
