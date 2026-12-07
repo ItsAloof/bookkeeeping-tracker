@@ -379,7 +379,7 @@
   .rp-flag { font-weight: 700; letter-spacing: .02em; }
   .rp-note { font-style: italic; }
   /* ---------- Beta report editor ---------- */
-  .r2-wrap { display: grid; grid-template-columns: 440px 1fr; gap: 0; margin: -20px; min-height: 70vh; }
+  .r2-wrap { display: grid; grid-template-columns: 440px 0 1fr; gap: 0; margin: -20px; min-height: 70vh; }
   .r2-left { border-right: 1px solid var(--border); padding: 14px 16px 24px; overflow-y: auto; max-height: calc(92vh - 140px); }
   .r2-right { background: var(--surface-3); padding: 16px; overflow: auto; max-height: calc(92vh - 140px); }
   .r2-top { display: grid; gap: 10px; padding-bottom: 12px; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
@@ -440,7 +440,19 @@
   .r2-pop { position: fixed; z-index: 150; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-lg); width: 340px; max-height: 360px; overflow-y: auto; padding: 8px; display: none; }
   .r2-pop.open { display: block; }
   .r2-pop input { margin-bottom: 6px; }
-  .r2-bar { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .r2-bar { font-size: 12px; color: var(--muted); margin: -8px 0 8px; padding: 8px 0 6px; display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; position: sticky; top: -16px; z-index: 4; background: var(--surface-3); }
+  .r2-bar-text { flex: 1 1 260px; }
+  .r2-zoom { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .r2-zoom .seg button { padding: 4px 8px; min-width: 30px; }
+  #r2ZoomPct { min-width: 52px; font-variant-numeric: tabular-nums; }
+  /* Draggable divider between the settings and the preview (desktop only). It sits in a 0-wide grid column over the border. */
+  .r2-split { position: relative; z-index: 5; width: 0; cursor: col-resize; touch-action: none; outline: none; }
+  .r2-split::before { content: ""; position: absolute; top: 0; bottom: 0; left: -5px; width: 10px; }
+  .r2-split::after { content: ""; position: absolute; top: 0; bottom: 0; left: -2px; width: 4px; background: transparent; transition: background .12s; }
+  .r2-split:hover::after, .r2-split:focus-visible::after, .r2-split.drag::after { background: var(--primary); }
+  .r2-split-grip { position: absolute; top: 50%; left: -5px; width: 10px; height: 36px; margin-top: -18px; border-radius: 5px; background: var(--surface); border: 1px solid var(--border-strong); box-shadow: 0 1px 3px rgba(0,0,0,.12); pointer-events: none; }
+  .r2-split-grip::before { content: ""; position: absolute; left: 3px; top: 10px; bottom: 10px; width: 2px; border-left: 1px solid var(--muted); border-right: 1px solid var(--muted); box-sizing: border-box; }
+  body.r2-dragging, body.r2-dragging * { cursor: col-resize !important; user-select: none !important; }
   .r2-excl { max-width: 740px; margin: 0 auto 10px; background: var(--surface); border: 1px dashed var(--border-strong); border-radius: 8px; padding: 8px 12px; font-size: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .r2-xchip { background: var(--surface-3); border-radius: 999px; padding: 2px 4px 2px 10px; display: inline-flex; align-items: center; gap: 4px; }
   .r2-xchip button { border: none; background: none; cursor: pointer; color: var(--primary); font-weight: 700; }
@@ -479,23 +491,25 @@
   .r2-sizes { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
   @media (min-width: 901px) {
     .modal.r2-sz-compact { max-width: 900px; }
-    .r2-sz-compact .r2-wrap { grid-template-columns: 380px 1fr; }
+    .r2-sz-compact .r2-wrap { grid-template-columns: 380px 0 1fr; }
     .modal.r2-sz-wide { max-width: 1480px; max-height: 95vh; }
-    .r2-sz-wide .r2-wrap { grid-template-columns: minmax(440px, 1fr) minmax(560px, 820px); }
+    .r2-sz-wide .r2-wrap { grid-template-columns: minmax(440px, 1fr) 0 minmax(560px, 820px); }
     .modal.r2-sz-full { max-width: none; max-height: calc(100vh - 24px); height: calc(100vh - 24px); }
     .modal-overlay:has(.r2-sz-full) { padding: 12px; }
     .r2-sz-full .modal-body { flex: 1; }
-    .r2-sz-full .r2-wrap { grid-template-columns: minmax(440px, 1fr) minmax(480px, 860px); min-height: calc(100% + 40px); }
+    .r2-sz-full .r2-wrap { grid-template-columns: minmax(440px, 1fr) 0 minmax(480px, 860px); min-height: calc(100% + 40px); }
     .r2-sz-wide .r2-left, .r2-sz-wide .r2-right { max-height: calc(95vh - 140px); }
     .r2-sz-full .r2-left, .r2-sz-full .r2-right { max-height: calc(100vh - 160px); }
+    /* Divider dragged: the split is a share of the width (so it follows the screen), kept within sensible limits */
+    .modal .r2-wrap.r2-custom { grid-template-columns: clamp(300px, calc(var(--r2-f) * 100%), calc(100% - 360px)) 0 minmax(0, 1fr); }
   }
-  /* Full on a big screen: settings split into two columns beside the preview */
-  @media (min-width: 1500px) {
-    .r2-sz-full .r2-left { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; align-items: start; }
-    .r2-sz-full .r2-top { grid-column: 1 / -1; }
+  /* Full (or a dragged divider): settings split into two columns once that side is wide enough (r2-2up is set from its measured width) */
+  @media (min-width: 901px) {
+    :is(.r2-sz-full, .r2-custom) .r2-left.r2-2up { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; align-items: start; }
+    :is(.r2-sz-full, .r2-custom) .r2-2up .r2-top { grid-column: 1 / -1; }
   }
   @media (max-width: 900px) {
-    .r2-sizes { display: none; }
+    .r2-sizes, .r2-split { display: none; }
     .modal:has(.r2-wrap) .modal-footer { flex-wrap: wrap; justify-content: flex-end; }
     .modal-overlay:has(.r2-wrap) { padding: 6px; }
     .modal:has(.r2-wrap) { max-height: 98vh; }
@@ -580,9 +594,9 @@
     .rp-sec { break-inside: avoid-page; }
     .r2-wrap { display: block; margin: 0; }
     .r2-right { padding: 0; max-height: none; overflow: visible; background: none !important; }
-    .r2-bar, .r2-excl, .r2-x, .r2-pop, mark.r2-bad { display: none !important; }
+    .r2-bar, .r2-excl, .r2-x, .r2-pop, .r2-split, mark.r2-bad { display: none !important; }
     .r2-list li:has(.r2-x) { padding-right: 0; }
-    .r2-paper { box-shadow: none; padding: 0; max-width: none; }
+    .r2-paper { box-shadow: none; padding: 0; max-width: none; zoom: 1 !important; }
     .r2-click:hover { outline: none; }
     .r2-page { break-after: page; }
     .r2-page:last-child { break-after: auto; }
@@ -3773,7 +3787,47 @@ function r2SetSize(v) {
   LS.set('rt.r2size', v);
   const m = document.querySelector('#modalRoot .modal');
   if (m) { R2_SIZES.forEach(([k]) => m.classList.toggle(`r2-sz-${k}`, k === v)); m.querySelectorAll('[data-r2size]').forEach(b => b.classList.toggle('on', b.dataset.r2size === v)); }
+  r2ApplySplit();
 }
+/* Divider between settings and preview: dragged position kept per browser and per window size, as a share of the width */
+const r2Splits = () => { try { const o = JSON.parse(LS.get('rt.r2split') || '{}'); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
+const r2SplitFor = (size = r2Size()) => { const f = +r2Splits()[size]; return f >= 0.1 && f <= 0.9 ? f : null; };
+function r2ApplySplit() {
+  const w = document.querySelector('#modalRoot .r2-wrap'); if (!w) return;
+  const f = r2SplitFor();
+  w.classList.toggle('r2-custom', !!f);
+  if (f) w.style.setProperty('--r2-f', f); else w.style.removeProperty('--r2-f');
+}
+function r2SaveSplit(f) {
+  const s = r2Splits();
+  if (f == null) delete s[r2Size()]; else s[r2Size()] = Math.round(f * 1000) / 1000;
+  LS.set('rt.r2split', JSON.stringify(s));
+  r2ApplySplit();
+}
+/* Preview zoom: a number (1 = 100%) or 'fit' (letter fills the preview width); per browser, never printed */
+const R2_ZOOM_MIN = 0.5, R2_ZOOM_MAX = 2.5, R2_PAPER_W = 740;
+const r2Zoom = () => { const v = LS.get('rt.r2zoom'); if (v === 'fit') return 'fit'; const n = +v; return n >= R2_ZOOM_MIN && n <= R2_ZOOM_MAX ? n : 1; };
+function r2ApplyZoom() {
+  const p = $('rpPaper'), right = $('r2Right'); if (!p || !right) return;
+  let z = r2Zoom();
+  const fit = z === 'fit';
+  if (fit) {
+    const cs = getComputedStyle(right);
+    const avail = right.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2;
+    z = Math.min(R2_ZOOM_MAX, Math.max(R2_ZOOM_MIN, avail / R2_PAPER_W));
+  }
+  p.style.zoom = z === 1 ? '' : String(Math.round(z * 1000) / 1000);
+  p.dataset.zoom = z;
+  const pct = $('r2ZoomPct'); if (pct) pct.textContent = `${Math.round(z * 100)}%`;
+  const fb = $('r2ZoomFit'); if (fb) fb.classList.toggle('on', fit);
+}
+function r2SetZoom(cmd) {
+  const cur = +($('rpPaper')?.dataset.zoom || 1);
+  const step = d => Math.min(R2_ZOOM_MAX, Math.max(R2_ZOOM_MIN, (d > 0 ? Math.floor(cur * 10 + 1e-6) + 1 : Math.ceil(cur * 10 - 1e-6) - 1) / 10));
+  LS.set('rt.r2zoom', cmd === 'fit' ? (r2Zoom() === 'fit' ? '1' : 'fit') : cmd === 'reset' ? '1' : String(step(cmd === 'in' ? 1 : -1)));
+  r2ApplyZoom();
+}
+let r2Observer = null;
 const R2_DATE_FMTS = {
   long: d => d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
   short: d => d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }),
@@ -4232,7 +4286,7 @@ function r2Render() {
     title: st.tplMode ? `Template · ${tpl.name} · ${r2FolderName(tpl.owner)}` : c ? `Report · ${c.name}` : `Report · ${st.clientIds.length} clients`,
     size: `xwide r2-sz-${r2Size()}`,
     keepScroll: !!$('r2Left'),
-    body: `<div class="r2-wrap">
+    body: `<div class="r2-wrap${r2SplitFor() ? ' r2-custom' : ''}" ${r2SplitFor() ? `style="--r2-f:${r2SplitFor()}"` : ''}>
       <div class="r2-left rp-controls ${own ? 'r2-locked' : ''}" id="r2Left">
         <div class="r2-top">
           <div class="r2-2col">
@@ -4277,8 +4331,10 @@ function r2Render() {
         <details class="r2-acc"><summary>🔤 Variables <span class="muted" style="font-weight:400;font-size:12px">click to insert</span></summary><div class="r2-acc-body" id="r2Vars"></div></details>
         </div>
       </div>
-      <div class="r2-right">
-        <div class="r2-bar">Preview · click a line to edit it · hover a line and press ✕ to leave it out of this letter · type <b>{</b> in any box for variables</div>
+      <div class="r2-split" id="r2Split" role="separator" aria-orientation="vertical" aria-label="Resize settings and preview" tabindex="0" title="Drag to resize · double-click to reset · remembered on this device"><span class="r2-split-grip"></span></div>
+      <div class="r2-right" id="r2Right">
+        <div class="r2-bar"><span class="r2-bar-text">Preview · click a line to edit it · hover a line and press ✕ to leave it out of this letter · type <b>{</b> in any box for variables</span>
+          <span class="r2-zoom" title="Preview zoom (remembered on this device). Printing is not affected."><span class="seg r2-seg"><button data-action="r2-zoom" data-z="out" aria-label="Zoom out">−</button><button data-action="r2-zoom" data-z="reset" id="r2ZoomPct" title="Back to 100%">100%</button><button data-action="r2-zoom" data-z="in" aria-label="Zoom in">+</button><button data-action="r2-zoom" data-z="fit" id="r2ZoomFit" title="Fit the letter to the preview width">Fit</button></span></span></div>
         <div class="r2-excl hidden" id="r2Excl"></div>
         <div class="r2-paper rp-paper" id="rpPaper"></div>
       </div>
@@ -4290,6 +4346,50 @@ function r2Render() {
     onMount: r2Mount
   });
   r2Paper(); r2Tags(); r2VarsList();
+}
+
+function r2MountPanes(root) {
+  const wrap = root.querySelector('.r2-wrap'), split = root.querySelector('#r2Split'), left = root.querySelector('#r2Left'), right = root.querySelector('#r2Right');
+  if (!wrap || !split) return;
+  // Settings go two-up once that side is wide enough; Fit zoom follows the preview width
+  if (r2Observer) r2Observer.disconnect();
+  if (window.ResizeObserver) {
+    r2Observer = new ResizeObserver(() => { left.classList.toggle('r2-2up', left.clientWidth >= 600); if (r2Zoom() === 'fit') r2ApplyZoom(); });
+    r2Observer.observe(left); r2Observer.observe(right);
+  }
+  r2ApplyZoom();
+  const share = x => {
+    const r = wrap.getBoundingClientRect();
+    const px = Math.min(Math.max(x - r.left, 300), r.width - 360);
+    return Math.min(0.9, Math.max(0.1, px / r.width));
+  };
+  const curShare = () => left.getBoundingClientRect().width / wrap.getBoundingClientRect().width;
+  split.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    split.setPointerCapture(e.pointerId);
+    split.classList.add('drag'); document.body.classList.add('r2-dragging');
+    let f = null;
+    const move = ev => { f = share(ev.clientX); wrap.classList.add('r2-custom'); wrap.style.setProperty('--r2-f', f); };
+    const up = () => {
+      split.removeEventListener('pointermove', move); split.removeEventListener('pointerup', up); split.removeEventListener('pointercancel', up);
+      split.classList.remove('drag'); document.body.classList.remove('r2-dragging');
+      if (f != null) r2SaveSplit(f);
+      // A drag released over the dimmed backdrop must not count as a click that closes the report
+      const eat = ev => { ev.stopPropagation(); ev.preventDefault(); };
+      window.addEventListener('click', eat, true); setTimeout(() => window.removeEventListener('click', eat, true), 0);
+    };
+    split.addEventListener('pointermove', move); split.addEventListener('pointerup', up); split.addEventListener('pointercancel', up);
+  });
+  split.addEventListener('dblclick', () => r2SaveSplit(null));
+  split.addEventListener('keydown', e => {
+    const d = e.key === 'ArrowLeft' ? -0.02 : e.key === 'ArrowRight' ? 0.02 : 0;
+    if (e.key === 'Home') { e.preventDefault(); return r2SaveSplit(null); }
+    if (!d) return;
+    e.preventDefault(); e.stopPropagation();
+    const r = wrap.getBoundingClientRect();
+    r2SaveSplit(share(r.left + (curShare() + d) * r.width));
+  });
 }
 
 function r2Paper() {
@@ -4346,6 +4446,7 @@ function r2Mount(modalRoot) {
   // Listen on the dialog element (replaced on every render), not on #modalRoot, so handlers never pile up
   const root = modalRoot.querySelector('.modal-overlay');
   const st = ui.modal;
+  r2MountPanes(root);
   let lastField = null, popTarget = null;
   const pop = root.querySelector('#r2Pop');
   const partial = el => { const m = /\{(\w*)$/.exec(el.value.slice(0, el.selectionStart ?? el.value.length)); return m ? { start: (el.selectionStart ?? el.value.length) - m[0].length, text: m[1] } : null; };
@@ -5230,6 +5331,7 @@ async function handleAction(action, el, ev) {
     case 'r2-open-manage': return r2OpenManage();
     case 'r2-tpl-back': { const st = ui.modal; if (st.edited.size && !confirm('Go back and drop your unsaved changes?')) return; return r2ManageModal(st.mgr && st.mgr.back, st.mgr || {}); }
     case 'r2-size': return r2SetSize(el.dataset.r2size);
+    case 'r2-zoom': return r2SetZoom(el.dataset.z);
     case 'r2-make-default': return r2MakeDefault();
     case 'r2-email': return r2EmailModal();
     case 'r2-email-back': return r2Back(ui.modal.back);
