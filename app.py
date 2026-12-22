@@ -7,7 +7,8 @@ A small, dependency-free WSGI app that:
   * serves a cached copy of the SQLite engine (sql.js) so the page doesn't need a CDN,
   * stores the tracker's SQLite database on disk and lets the page load/save it
     (GET/PUT /api/db), with conflict detection, atomic writes and rolling backups,
-  * protects everything with a password (HTTP Basic auth) unless it's only
+  * answers a read-only JSON API for other apps (/api/v1, see api.py and docs/api.md),
+  * protects everything else with a password (HTTP Basic auth) unless it's only
     reachable from this computer.
 
 Run locally:        python app.py
@@ -42,6 +43,8 @@ import zlib
 from pathlib import Path
 from socketserver import ThreadingMixIn
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
+
+import api
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("TRACKER_DATA_DIR", ROOT / "data")).resolve()
@@ -257,6 +260,12 @@ def application(environ, start_response):
     if path == "/healthz":
         return respond(start_response, "200 OK", b"ok")
 
+    # --- read-only API for other apps: its own tokens, not the browser password (see api.py)
+    if path == api.PREFIX or path.startswith(api.PREFIX + "/"):
+        if not PASSWORD and not is_loopback(environ.get("REMOTE_ADDR", "")):
+            return json_response(start_response, "403 Forbidden", {"error": "This tracker only accepts connections from this computer."})
+        return json_response(start_response, *api.handle(environ, db_path=DB_PATH, data_dir=DATA_DIR, lock=_db_lock, version=current_etag))
+
     if not check_auth(environ):
         if not PASSWORD:
             return respond(start_response, "403 Forbidden",
@@ -378,7 +387,27 @@ def main() -> None:
     p.add_argument("--host", default=os.environ.get("HOST", "127.0.0.1"))
     p.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8000")))
     p.add_argument("--import-db", metavar="FILE", help="copy an existing .db into the server's data folder and exit")
+    p.add_argument("--new-token", metavar="NAME", help="create a read-only API token for another app, print it once and exit")
+    p.add_argument("--revoke-token", metavar="NAME", help="revoke an API token and exit")
+    p.add_argument("--list-tokens", action="store_true", help="list API token names and exit")
     args = p.parse_args()
+
+    if args.new_token is not None:
+        try:
+            token = api.create_token(DATA_DIR, args.new_token)
+        except ValueError as e:
+            sys.exit(str(e))
+        print(f"Token for {args.new_token.strip()} (copy it now, it can't be shown again):\n\n  {token}\n")
+        return
+    if args.revoke_token is not None:
+        if not api.revoke_token(DATA_DIR, args.revoke_token):
+            sys.exit(f'No token named "{args.revoke_token}".')
+        print(f"Revoked {args.revoke_token}. It stops working right away.")
+        return
+    if args.list_tokens:
+        for t in api.load_tokens(DATA_DIR):
+            print(f"{t['name']}  ({t['scope']}, created {t['created']})")
+        return
 
     if args.import_db:
         data = Path(args.import_db).read_bytes()

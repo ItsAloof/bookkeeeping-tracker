@@ -172,7 +172,14 @@ The page keeps the database in memory and sends the whole file to the server aft
 | `GET /api/db` | Download the database (`ETag` = version) |
 | `PUT /api/db` | Save the database; requires `If-Match` with the loaded version, or `*` to replace |
 | `GET /api/backups` | List backups |
+| `GET /api/v1/...` | Read-only API for other apps, with its own tokens (see below) |
 | `GET /healthz` | Health check (no sign-in needed) |
+
+## API for other apps
+
+Other apps can read clients, accounts and monthly statuses and balances through a read-only API. Create a token with
+`python app.py --new-token "my app"`, then send it as `Authorization: Bearer <token>`. See [docs/api.md](docs/api.md)
+for the endpoints and an example. Prefer it over opening the database file: the tables can change, the API won't.
 
 ## Using the data from Python
 
@@ -203,6 +210,7 @@ Write to the database only while the server is stopped, or through the API, sinc
 
 ```
 app.py            Python server (standard library only; WSGI app = app:application)
+api.py            Read-only API for other apps (/api/v1; described in docs/api.md)
 updater.py        Runs app.py, restarts it on crashes, installs CI-approved updates from GitHub
 start-tracker.bat Windows launcher for updater.py (for Task Scheduler)
 index.html        The tracker (single page; also works opened directly as a file)
