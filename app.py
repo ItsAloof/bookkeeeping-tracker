@@ -8,8 +8,8 @@ A small, dependency-free WSGI app that:
   * stores the tracker's SQLite database on disk and lets the page load/save it
     (GET/PUT /api/db), with conflict detection, atomic writes and rolling backups,
   * answers a read-only JSON API for other apps (/api/v1, see api.py and docs/api.md),
-  * protects everything else with a password (HTTP Basic auth) unless it's only
-    reachable from this computer.
+  * protects everything else with a password (login page, see auth.py) unless it's
+    only reachable from this computer.
 
 Run locally:        python app.py
 Run on a host:      TRACKER_PASSWORD=... python app.py --host 0.0.0.0 --port 8080
@@ -17,19 +17,17 @@ Any WSGI server:    point it at `app:application`
 
 Environment variables:
   TRACKER_DATA_DIR   where the database and backups live   (default: ./data)
-  TRACKER_PASSWORD   password for HTTP Basic auth           (default: none = this computer only)
-  TRACKER_USER       username for HTTP Basic auth           (default: tracker)
+  TRACKER_PASSWORD   password for signing in                 (default: none = this computer only)
+  TRACKER_USER       username for signing in                 (default: tracker)
   TRACKER_BACKUPS    how many backups to keep               (default: 60)
   HOST / PORT        bind address when run directly         (default: 127.0.0.1 / 8000)
 """
 from __future__ import annotations
 
 import argparse
-import base64
 import datetime as dt
 import gzip
 import hashlib
-import hmac
 import ipaddress
 import json
 import os
@@ -37,7 +35,6 @@ import shutil
 import sqlite3
 import sys
 import threading
-import time
 import urllib.request
 import zlib
 from pathlib import Path
@@ -45,6 +42,7 @@ from socketserver import ThreadingMixIn
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
 import api
+import auth
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("TRACKER_DATA_DIR", ROOT / "data")).resolve()
@@ -68,6 +66,7 @@ SQLJS_SOURCES = (
 )
 
 _db_lock = threading.Lock()
+AUTH = auth.Auth(USERNAME, PASSWORD, DATA_DIR)
 
 
 # --------------------------------------------------------------------------- helpers
@@ -199,14 +198,7 @@ def check_auth(environ) -> bool:
     if not PASSWORD:
         # No password configured: only allow this computer.
         return is_loopback(environ.get("REMOTE_ADDR", ""))
-    header = environ.get("HTTP_AUTHORIZATION", "")
-    if not header.lower().startswith("basic "):
-        return False
-    try:
-        user, _, pw = base64.b64decode(header[6:]).decode("utf-8").partition(":")
-    except Exception:  # noqa: BLE001
-        return False
-    return hmac.compare_digest(user, USERNAME) & hmac.compare_digest(pw, PASSWORD)
+    return AUTH.check(environ)
 
 
 # --------------------------------------------------------------------------- WSGI app
@@ -266,14 +258,18 @@ def application(environ, start_response):
             return json_response(start_response, "403 Forbidden", {"error": "This tracker only accepts connections from this computer."})
         return json_response(start_response, *api.handle(environ, db_path=DB_PATH, data_dir=DATA_DIR, lock=_db_lock, version=current_etag))
 
+    # --- sign-in (see auth.py)
+    if PASSWORD and path in ("/login", "/logout"):
+        status, ctype, body, headers = AUTH.handle(environ)
+        return respond(start_response, status, b"" if method == "HEAD" else body, ctype, [("Cache-Control", "no-store")] + headers)
+
     if not check_auth(environ):
         if not PASSWORD:
             return respond(start_response, "403 Forbidden",
                            b"This tracker only accepts connections from this computer.\n"
                            b"Set TRACKER_PASSWORD on the server to allow other devices.\n")
-        time.sleep(1)  # slow down password guessing
-        return respond(start_response, "401 Unauthorized", b"Password required.\n",
-                       headers=[("WWW-Authenticate", 'Basic realm="Bookkeeping Tracker", charset="UTF-8"')])
+        status, ctype, body = AUTH.denied(environ)
+        return respond(start_response, status, b"" if method == "HEAD" else body, ctype, [("Cache-Control", "no-store")])
 
     # --- 3dfun: a separate just-for-fun 3D page. To remove it, delete this block and the fun/ folder.
     if (path.rstrip("/") == "/3dfun" or (path == "/" and environ.get("QUERY_STRING") == "3dfun")) and method in ("GET", "HEAD"):

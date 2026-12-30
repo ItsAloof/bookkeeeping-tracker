@@ -55,7 +55,7 @@ Dockerfile, .dockerignore, requirements.txt (empty)  Optional container route; n
 - **Database download:** retries up to 5 times. From the third try it asks for `?plain=1` (uncompressed). If all tries fail, it opens the browser's copy in reconnecting mode.
 - **Compression:** `GET /api/db` is gzipped when the browser accepts it. Saves are gzipped with `CompressionStream` and sent with `Content-Encoding: gzip`. The server unpacks uploads with a 64 MB cap and refuses unknown encodings.
 - **Backups:** the server writes atomically and keeps rolling backups in `data/backups/` (at most one per 30 minutes of editing, 60 kept). `GET /api/backups` lists them.
-- **Sign-in:** HTTP Basic auth, only when `TRACKER_PASSWORD` is set. Username `tracker`, or `TRACKER_USER`. With no password, only the PC itself can connect.
+- **Sign-in:** a login page (`login.html`, `auth.py`), only when `TRACKER_PASSWORD` is set. Username `tracker`, or `TRACKER_USER`. Sessions are a cookie plus hashed tokens in `data/sessions.json`, so they survive restarts. An open tab whose sign-in ends treats it like being offline and asks to sign in again (`signInNeeded()` in `index.html`). HTTP Basic still works for `/api/`. With no password, only the PC itself can connect.
 - **sql.js** comes from a CDN and is cached in `data/vendor/`, served at `/vendor/`.
 
 ### Database schema (`SCHEMA_VERSION = 5`, in `index.html`)

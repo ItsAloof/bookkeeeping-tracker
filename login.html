@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'self'; base-uri 'none'">
+<title>Sign in · Reconciliation Tracker</title>
+<!-- Filled in and served by auth.py. The page's own "sign in again" window (index.html, #signIn) uses the same look. -->
+<script>
+  (() => {
+    let t; try { t = localStorage.getItem('rt.theme'); } catch {}
+    document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  })();
+</script>
+<style>
+  :root { --bg: #f4f5f7; --surface: #fff; --text: #141821; --muted: #667085; --border: #cfd4dc; --primary: #2563eb; --primary-hover: #1d4ed8; --danger: #b91c1c; --danger-weak: #fdecec; --shadow: 0 12px 32px rgba(16,24,40,.10); color-scheme: light; }
+  [data-theme="dark"] { --bg: #0e1320; --surface: #171e2e; --text: #eef1f6; --muted: #98a2b3; --border: #3a465e; --primary: #2f6fed; --primary-hover: #4f8cff; --danger: #fca5a5; --danger-weak: #3d1a1d; --shadow: 0 12px 32px rgba(0,0,0,.4); color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 20px; background: var(--bg); color: var(--text); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+  form { width: 100%; max-width: 380px; padding: 32px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); }
+  h1 { margin: 0 0 4px; font-size: 21px; }
+  p { margin: 0 0 22px; color: var(--muted); }
+  label { display: block; margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+  input { width: 100%; margin: 0 0 16px; padding: 10px 12px; font: inherit; font-size: 16px; color: inherit; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
+  input:focus-visible, button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  button { width: 100%; margin-top: 6px; padding: 11px; font: inherit; font-weight: 600; color: #fff; background: var(--primary); border: 0; border-radius: 8px; cursor: pointer; }
+  button:hover { background: var(--primary-hover); }
+  .error { margin: 0 0 16px; padding: 10px 12px; color: var(--danger); background: var(--danger-weak); border-radius: 8px; font-size: 14px; }
+  .error:empty { display: none; }
+</style>
+</head>
+<body>
+<form method="post" action="{{action}}">
+  <h1>Reconciliation Tracker</h1>
+  <p>Sign in to continue</p>
+  <div class="error" role="alert">{{error}}</div>
+  <label for="username">Username</label>
+  <input id="username" name="username" value="{{user}}" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+  <label for="password">Password</label>
+  <input id="password" name="password" type="password" autocomplete="current-password" required>
+  <input type="hidden" name="next" value="{{next}}">
+  <button>Sign in</button>
+</form>
+<script>if (document.getElementById("username").value) document.getElementById("password").focus();</script>
+</body>
+</html>
