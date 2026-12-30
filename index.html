@@ -260,6 +260,19 @@
   .empty { text-align: center; padding: 60px 20px; color: var(--muted); }
 
   /* Modal */
+  /* "Sign in again" window: covers the page like login.html, which it matches */
+  .signin { --surface: #fff; --field: #fff; --text: #18191d; --muted: #626978; --border: #d5d8e0; --primary: #5566e8; --primary-hover: #4555d6; width: calc(100% - 40px); max-width: 360px; padding: 26px 24px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 8px 24px rgba(16,24,40,.08); font-size: 15px; line-height: 1.45; }
+  [data-theme="dark"] .signin { --surface: #202228; --field: #18191d; --text: #edeff3; --muted: #999fac; --border: #323541; --primary: #6a7af2; --primary-hover: #7d8bf5; box-shadow: 0 8px 24px rgba(0,0,0,.2); }
+  .signin::backdrop { background: #f4f5f8; }
+  [data-theme="dark"] .signin::backdrop { background: #18191d; }
+  .signin h2 { margin: 0 0 4px; font-size: 20px; line-height: 30px; }
+  .signin p { margin: 0 0 18px; color: var(--muted); font-size: 14px; line-height: 20px; }
+  .signin label { display: block; margin: 0 0 4px; font-size: 13px; line-height: 18px; font-weight: 600; }
+  .signin input { width: 100%; min-height: 42px; margin: 0 0 14px; padding: 8px 11px; background: var(--field); border: 1px solid var(--border); border-radius: 8px; }
+  .signin input:focus-visible { outline: 2px solid var(--primary); outline-offset: -1px; }
+  .signin .btn { width: 100%; min-height: 42px; margin-top: 4px; justify-content: center; font-size: 15px; font-weight: 600; }
+  .signin .rep-bad { margin: 0 0 14px; padding: 9px 11px; border-left: 0; border-radius: 8px; font-size: 14px; font-weight: 400; }
+  @media (pointer: coarse) { .signin input { font-size: 16px; } }
   .modal-overlay { position: fixed; inset: 0; background: rgba(10,14,22,.55); display: flex; align-items: center; justify-content: center; z-index: 100; padding: 20px; }
   .modal { position: relative; background: var(--surface); width: 100%; max-width: 560px; border-radius: 12px; box-shadow: var(--shadow-lg); border: 1px solid var(--border); display: flex; flex-direction: column; max-height: 92vh; }
   .modal.wide { max-width: 880px; }
@@ -685,6 +698,7 @@
       <button data-action="api-open" id="apiMenuItem" class="hidden">🔌 API for other apps</button>
       <button data-action="theme">🌓 Toggle light / dark</button>
       <button data-action="samples">✨ Add sample clients</button>
+      <button data-action="sign-out" id="signOutBtn" class="hidden">🚪 Sign out</button>
     </div>
   </div>
 </header>
@@ -1205,9 +1219,12 @@ async function serverInfo() {
   if (!/^https?:$/.test(location.protocol)) return null;
   try {
     const r = await withTimeout(fetch('api/info', { cache: 'no-store' }), 5000, 'server check');
+    if (r.status === 401) { await signInNeeded(r); return null; }
     if (!r.ok) return null;
     const j = await r.json();
-    return j && j.server ? j : null;
+    if (!j || !j.server) return null;
+    $('signOutBtn').classList.toggle('hidden', !j.protected);
+    return j;
   } catch { return null; }
 }
 async function serverLoad() {
@@ -1226,6 +1243,7 @@ async function serverLoad() {
   }
   if (!r) throw lastErr;
   if (r.status === 404) return null;
+  if (r.status === 401) await signInNeeded(r);
   if (!r.ok) throw new Error(`Server returned ${r.status}`);
   serverEtag = normTag(r.headers.get('ETag'));
   return new Uint8Array(await r.arrayBuffer());
@@ -1247,9 +1265,9 @@ async function serverSave(bytes) {
     let r = await put(packed || bytes, !!packed);
     if (packed && (r.status === 415 || r.status === 422)) r = await put(bytes, false);   // a server that predates compression
     if ([502, 503, 504].includes(r.status)) throw Object.assign(new Error('server unreachable'), { offline: true });
+    if (r.status === 401) return await signInNeeded(r);   // the changes stay in this browser and are sent after signing in
     const j = await r.json().catch(() => ({}));
     if (r.status === 409) { lastSaveError = CONFLICT; const offline = sentOfflineChanges; setTimeout(() => applyRemote({ conflict: true, offline }), 0); return; }
-    if (r.status === 401) throw new Error('The server asked for the password again. Reload the page to sign in.');
     if (!r.ok) throw new Error(j.error || `Server returned ${r.status}`);
     serverEtag = normTag(j.etag || r.headers.get('ETag'));
     serverForceNext = false;
@@ -1260,6 +1278,75 @@ async function serverSave(bytes) {
     else if (lastSaveError !== CONFLICT) { lastSaveError = e.message || String(e); console.error(e); }
   }
   finally { serverSaving = false; }
+}
+
+/* ---------- Sign-in expired while the page is open ----------
+   Treated like being offline: changes stay in this browser, marked as unsent. A sign-in window covers the
+   page, and signing in (here or in another tab) sends them the same way as reconnecting does. */
+async function signInNeeded(resp) {
+  if (storageMode !== 'server') {                       // still starting up: reloading shows the login page
+    const j = await resp.json().catch(() => ({}));
+    if (j.sign_in) location.reload();
+    return;
+  }
+  if ($('signIn')) return;
+  serverOffline = true;
+  lastSaveError = null;
+  clearInterval(reconnectTimer);
+  $('offlineBanner')?.remove();
+  document.body.insertAdjacentHTML('beforeend', `<dialog class="signin" id="signIn" aria-labelledby="signInTitle"><form>
+    <h2 id="signInTitle">Reconciliation Tracker</h2>
+    <p>Your sign-in ended. Sign in again to pick up where you left off. Any unsent changes are kept in this browser.</p>
+    <div class="rep-bad hidden" id="signInError" role="alert"></div>
+    <label for="signInUser">Username</label>
+    <input id="signInUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+    <label for="signInPass">Password</label>
+    <input id="signInPass" name="password" type="password" autocomplete="current-password" required>
+    <button class="btn primary">Sign in</button></form></dialog>`);
+  const dlg = $('signIn');
+  dlg.addEventListener('cancel', e => e.preventDefault());
+  dlg.addEventListener('close', () => { if (dlg.isConnected) dlg.showModal(); });   // Chrome lets a second Esc through
+  dlg.addEventListener('keydown', e => e.stopPropagation());                        // keep page shortcuts out of it
+  dlg.querySelector('form').addEventListener('submit', e => { e.preventDefault(); signInAgain(); });
+  dlg.showModal();
+  refreshSaveStatus();
+}
+async function signInAgain() {
+  const btn = $('signIn').querySelector('button'), err = $('signInError');
+  const fail = msg => { err.textContent = msg; err.classList.remove('hidden'); };
+  btn.disabled = true; err.classList.add('hidden');
+  try {
+    const r = await withTimeout(fetch('login', { method: 'POST', headers: { Accept: 'application/json' },
+      body: new URLSearchParams({ username: $('signInUser').value, password: $('signInPass').value }) }), 15000, 'signing in');
+    if (r.ok) signedInAgain();
+    else if (r.status === 401) { fail('Wrong username or password.'); $('signInPass').select(); }
+    else fail(`The server answered with an error (${r.status}). Try again in a moment.`);
+  } catch { fail("Can't reach the tracker server. Try again in a moment."); }
+  finally { btn.disabled = false; }
+}
+function signedInAgain() {
+  $('signIn')?.remove();
+  clearInterval(reconnectTimer);
+  reconnectTries = 0;
+  reconnectTimer = setInterval(tryReconnect, 5000);     // until it gets through; stops itself
+  tryReconnect();
+}
+/** Signed in from another tab? Then this one can carry on too. */
+async function checkSignedIn() {
+  if ($('signIn') && !document.hidden && await serverInfo() && $('signIn')) signedInAgain();
+}
+async function signOut() {
+  if (pendingSave || unsentChanges) await saveNow();
+  if (serverOffline || lastSaveError || pendingSave) return toast("Can't sign out yet: some changes haven't reached the server.");
+  const meta = await idbGet('dbCacheMeta');              // shared by all tabs in this browser
+  if (meta && meta.dirty) return toast("Can't sign out yet: another tab has changes that haven't reached the server.");
+  if (r2Unsaved() && !userCloseModal()) return;
+  try {
+    const r = await withTimeout(fetch('logout', { method: 'POST' }), 15000, 'signing out');
+    if (!r.ok) throw new Error(`Server returned ${r.status}`);
+  } catch (e) { console.warn(e); return toast("Couldn't sign out: the tracker server didn't answer. Try again."); }
+  await idbDel('dbCache'); await idbDel('dbCacheMeta');  // everything is on the server, so don't leave a copy behind
+  location.reload();
 }
 
 /* ---------- Offline: the server can't be reached ----------
@@ -1291,7 +1378,7 @@ async function tryReconnect() {
   try {
     const info = await serverInfo();
     reconnectTries++;
-    if (!info) { if ($('reconnectNote')) $('reconnectNote').textContent = `Still trying (attempt ${reconnectTries}). Keep working: changes are kept in this browser and sent automatically when it's back.`; return; }
+    if (!info) { if ($('signIn')) return; if (!$('offlineBanner')) showOfflineBanner(); if ($('reconnectNote')) $('reconnectNote').textContent = `Still trying (attempt ${reconnectTries}). Keep working: changes are kept in this browser and sent automatically when it's back.`; return; }
     clearInterval(reconnectTimer);
     serverOffline = false;
     $('offlineBanner')?.remove();
@@ -1340,6 +1427,8 @@ function startServerSync() {
   syncTimer = setInterval(checkRemote, SYNC_EVERY_MS);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkRemote(); });
   window.addEventListener('focus', checkRemote);
+  document.addEventListener('visibilitychange', checkSignedIn);
+  window.addEventListener('focus', checkSignedIn);
 }
 let checkInFlight = false, firstMissAt = 0;
 async function checkRemote() {
@@ -1351,6 +1440,7 @@ async function checkRemote() {
   if (!info) {
     // The first request after a quiet spell can be reset (Funnel warming up). Only call it offline after
     // 3 separate misses spread over at least 6 seconds; a save that fails still goes offline right away.
+    if (serverOffline) return;                           // signed out: the sign-in window is up
     if (!syncMisses) firstMissAt = Date.now();
     if (++syncMisses >= 3 && Date.now() - firstMissAt >= 6000) goOffline();
     else setTimeout(checkRemote, 2000);
@@ -3468,7 +3558,7 @@ async function apiCall(path, body) {
     r = await withTimeout(fetch(path, { cache: 'no-store', method: body ? 'POST' : 'GET', body: body && JSON.stringify(body),
       headers: { 'X-Tracker': '1', ...(body ? { 'Content-Type': 'application/json' } : {}) } }), 15000, 'request');
   } catch (e) { console.warn(e); throw new Error('Can’t reach the tracker server right now.'); }
-  if (r.status === 401) throw new Error('The server asked for the password again. Reload the page to sign in.');
+  if (r.status === 401) { await signInNeeded(r); throw new Error('Sign in, then try again.'); }
   const j = await r.json().catch(() => null);
   if (!r.ok || !j) throw new Error((j && j.error) || `Server returned ${r.status}`);
   return j;
@@ -5393,6 +5483,7 @@ async function handleAction(action, el, ev) {
     case 'csv-export': return db ? exportCSV(el.dataset.kind) : toast('Open a database first.');
     case 'csv-import': return db ? $('csvFileInput').click() : toast('Open a database first.');
     case 'theme': return applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+    case 'sign-out': return signOut();
     case 'samples': return db ? addSamples() : toast('Open a database first.');
     case 'settings': return db ? settingsModal() : toast('Open a database first.');
     case 'settings-save': {

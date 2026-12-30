@@ -61,7 +61,9 @@ TRACKER_PASSWORD='choose-a-long-password' python app.py --host 0.0.0.0
 $env:TRACKER_PASSWORD='choose-a-long-password'; python app.py --host 0.0.0.0
 ```
 
-The sign-in is HTTP Basic auth, so outside your own network it must go over **HTTPS**. Tailscale Serve and the hosting options below provide that.
+The password is sent when you sign in, so outside your own network the tracker must be reached over **HTTPS**. Tailscale Serve and the hosting options below provide that.
+
+You stay signed in until you close the browser, choose **File → Sign out**, or don't use the tracker for 7 days. Restarts and updates don't sign you out; changing the username or password signs out every device. If a sign-in ends while a tab is open, the tab asks you to sign in again and then sends any unsent changes. Scripts can call `/api/...` with HTTP Basic auth and the same username and password.
 
 ## Keep it running and up to date
 
@@ -173,6 +175,8 @@ The page keeps the database in memory and sends the whole file to the server aft
 | `PUT /api/db` | Save the database; requires `If-Match` with the loaded version, or `*` to replace |
 | `GET /api/backups` | List backups |
 | `GET /api/v1/...` | Read-only API for other apps, with its own tokens (see below) |
+| `GET`, `POST /login` | Sign-in page and form |
+| `POST /logout` | Sign out |
 | `GET`/`POST /api/tokens`, `POST /api/tokens/revoke`, `GET /api/docs` | The page's API section; needs the page's sign-in and an `X-Tracker: 1` header, never an API token |
 | `GET /healthz` | Health check (no sign-in needed) |
 
@@ -213,6 +217,8 @@ Write to the database only while the server is stopped, or through the API, sinc
 ```
 app.py            Python server (standard library only; WSGI app = app:application)
 api.py            Read-only API for other apps (/api/v1; described in docs/api.md)
+auth.py           Sign-in: login page, sessions and cookies
+login.html        The login page
 updater.py        Runs app.py, restarts it on crashes, installs CI-approved updates from GitHub
 start-tracker.bat Windows launcher for updater.py (for Task Scheduler)
 index.html        The tracker (single page; also works opened directly as a file)

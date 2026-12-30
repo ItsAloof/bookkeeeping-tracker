@@ -72,9 +72,9 @@ class ServerTest(unittest.TestCase):
     def test_01_auth(self):
         self.assertEqual(self.req("GET", "/", auth=None)[0], 401)
         self.assertEqual(self.req("GET", "/", auth="tracker:wrong")[0], 401)
-        status, headers, body = self.req("GET", "/")
+        self.assertEqual(self.req("GET", "/api/info", auth=None)[0], 401)
+        status, headers, body = self.req("GET", "/api/info")      # Basic still works for /api/
         self.assertEqual(status, 200)
-        self.assertIn(b"Reconciliation Tracker", body)
         self.assertEqual(headers["X-Frame-Options"], "DENY")
 
     def test_02_save_load_and_conflicts(self):
