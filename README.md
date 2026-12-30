@@ -173,12 +173,14 @@ The page keeps the database in memory and sends the whole file to the server aft
 | `PUT /api/db` | Save the database; requires `If-Match` with the loaded version, or `*` to replace |
 | `GET /api/backups` | List backups |
 | `GET /api/v1/...` | Read-only API for other apps, with its own tokens (see below) |
+| `GET`/`POST /api/tokens`, `POST /api/tokens/revoke`, `GET /api/docs` | The page's API section; needs the page's sign-in and an `X-Tracker: 1` header, never an API token |
 | `GET /healthz` | Health check (no sign-in needed) |
 
 ## API for other apps
 
-Other apps can read clients, accounts and monthly statuses and balances through a read-only API. Create a token with
-`python app.py --new-token "my app"`, then send it as `Authorization: Bearer <token>`. See [docs/api.md](docs/api.md)
+Other apps can read clients, accounts and monthly statuses and balances through a read-only API. Open
+**File → API for other apps** on the tracker page to create, test and revoke tokens and to read the guide (or use
+`python app.py --new-token "my app"`). Apps send the token as `Authorization: Bearer <token>`. See [docs/api.md](docs/api.md)
 for the endpoints and an example; it stands on its own, so you can hand that one file to another developer or AI. Prefer it over opening the database file: the tables can change, the API won't.
 
 ## Using the data from Python

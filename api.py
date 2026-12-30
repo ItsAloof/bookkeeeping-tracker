@@ -1,5 +1,7 @@
 """
 Read-only HTTP API for other apps: /api/v1/...  The contract is written down in docs/api.md.
+Also the page's own "API for other apps" section (/api/tokens, /api/docs), which app.py only calls after the
+browser sign-in: see manage().
 
 The shapes returned here are deliberately separate from the database tables, so the tables can change
 without breaking callers. Status rules (recon_state, carried balances, "No GL" years) mirror the helpers
@@ -19,13 +21,20 @@ import os
 import re
 import secrets
 import sqlite3
+import threading
 import time
 from pathlib import Path
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 
 PREFIX = "/api/v1"
 MIN_SCHEMA = 5                     # the page upgrades older files when it opens them
 TOKEN_FILE = "api-tokens.json"     # in the data folder; holds hashes, never the tokens themselves
+USE_FILE = "api-token-use.json"    # when each token was last used; separate, so noting a use can't undo a revoke
+MAX_NAME = 60
+USE_EVERY = 60                     # seconds between notes for the same token
+DOCS = Path(__file__).resolve().parent / "docs" / "api.md"
+
+_token_lock = threading.RLock()    # on Windows a file being read can't be replaced
 
 LIABILITY_TYPES = ("credit_card", "line_of_credit", "loan", "other_liability")
 ENTERED = ("entered", "entered_no_scan")
@@ -45,17 +54,45 @@ def _hash(token: str) -> str:
 
 def load_tokens(data_dir: Path) -> list[dict]:
     try:
-        return json.loads((data_dir / TOKEN_FILE).read_text(encoding="utf-8"))
+        with _token_lock:
+            return json.loads((data_dir / TOKEN_FILE).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return []
 
 
-def _save_tokens(data_dir: Path, tokens: list[dict]) -> None:
-    data_dir.mkdir(parents=True, exist_ok=True)
-    tmp = data_dir / (TOKEN_FILE + ".tmp")
-    tmp.write_text(json.dumps(tokens, indent=2), encoding="utf-8")
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, data_dir / TOKEN_FILE)
+def _write_json(path: Path, obj) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    with _token_lock:
+        tmp.write_text(json.dumps(obj, indent=2), encoding="utf-8")
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+
+
+def _load_use(data_dir: Path) -> dict:
+    """{token hash: last used, UTC}. Only informative, so a missing or damaged file just means "unknown"."""
+    try:
+        with _token_lock:
+            use = json.loads((data_dir / USE_FILE).read_text(encoding="utf-8"))
+        return use if isinstance(use, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _note_use(data_dir: Path, digest: str) -> None:
+    now = dt.datetime.now(dt.timezone.utc)
+    with _token_lock:
+        use = _load_use(data_dir)
+        try:
+            if 0 <= (now - dt.datetime.fromisoformat(use[digest])).total_seconds() < USE_EVERY:
+                return
+        except (KeyError, TypeError, ValueError):
+            pass
+        known = {t["sha256"] for t in load_tokens(data_dir)}
+        use = {k: v for k, v in use.items() if k in known}
+        use[digest] = now.isoformat(timespec="seconds")
+        with contextlib.suppress(OSError):      # never fail a request over this
+            _write_json(data_dir / USE_FILE, use)
 
 
 def create_token(data_dir: Path, name: str) -> str:
@@ -63,21 +100,25 @@ def create_token(data_dir: Path, name: str) -> str:
     name = name.strip()
     if not name:
         raise ValueError("Give the token a name, e.g. the app that will use it.")
-    tokens = load_tokens(data_dir)
-    if any(t["name"] == name for t in tokens):
-        raise ValueError(f'There is already a token named "{name}". Revoke it first or pick another name.')
-    token = "rt_" + secrets.token_urlsafe(32)
-    tokens.append({"name": name, "scope": "read", "sha256": _hash(token), "created": dt.date.today().isoformat()})
-    _save_tokens(data_dir, tokens)
+    if len(name) > MAX_NAME or not name.isprintable():
+        raise ValueError(f"Use a name of up to {MAX_NAME} ordinary characters.")
+    with _token_lock:
+        tokens = load_tokens(data_dir)
+        if any(t["name"] == name for t in tokens):
+            raise ValueError(f'"{name}" already has one. Revoke it first or pick another name.')
+        token = "rt_" + secrets.token_urlsafe(32)
+        tokens.append({"name": name, "scope": "read", "sha256": _hash(token), "created": dt.date.today().isoformat()})
+        _write_json(data_dir / TOKEN_FILE, tokens)
     return token
 
 
 def revoke_token(data_dir: Path, name: str) -> bool:
-    tokens = load_tokens(data_dir)
-    keep = [t for t in tokens if t["name"] != name.strip()]
-    if len(keep) == len(tokens):
-        return False
-    _save_tokens(data_dir, keep)
+    with _token_lock:
+        tokens = load_tokens(data_dir)
+        keep = [t for t in tokens if t["name"] != name.strip()]
+        if len(keep) == len(tokens):
+            return False
+        _write_json(data_dir / TOKEN_FILE, keep)
     return True
 
 
@@ -87,7 +128,10 @@ def _authorized(environ, data_dir: Path) -> bool:
         return False
     # WSGI headers are latin-1 text, so any header can be hashed safely
     digest = _hash(token.strip())
-    return any(hmac.compare_digest(digest, t["sha256"]) for t in load_tokens(data_dir))
+    if not any(hmac.compare_digest(digest, t["sha256"]) for t in load_tokens(data_dir)):
+        return False
+    _note_use(data_dir, digest)
+    return True
 
 
 # --------------------------------------------------------------------------- database
@@ -258,5 +302,67 @@ def handle(environ, *, db_path: Path, data_dir: Path, lock, version) -> tuple[st
             else:
                 raise ApiError("404 Not Found", "No such endpoint. See docs/api.md.")
         return "200 OK", body, []
+    except ApiError as e:
+        return e.status, {"error": e.message}, e.headers
+
+
+# --------------------------------------------------------------------------- the page's API section
+def _from_the_page(environ, local_only: bool) -> bool:
+    """Whether the tracker page itself sent this request, not another site using the browser's sign-in.
+    The X-Tracker header does the work: a browser won't let another site send it without a permission (CORS)
+    this server never gives."""
+    if environ.get("HTTP_X_TRACKER") != "1" or environ.get("HTTP_SEC_FETCH_SITE", "same-origin") != "same-origin":
+        return False
+    if local_only:   # no password to rely on, so also refuse a site whose name was pointed at this computer
+        try:
+            host = urlsplit("//" + environ.get("HTTP_HOST", "")).hostname
+        except ValueError:
+            return False
+        return host in ("localhost", "127.0.0.1", "::1")
+    return True
+
+
+def _json_body(environ) -> dict:
+    try:
+        length = int(environ.get("CONTENT_LENGTH") or 0)
+        body = json.loads(environ["wsgi.input"].read(length)) if 0 < length <= 4096 else None
+    except ValueError:
+        body = None
+    if not isinstance(body, dict) or not isinstance(body.get("name"), str):
+        raise ApiError("400 Bad Request", "Send the token's name.")
+    return body
+
+
+def manage(environ, *, data_dir: Path, local_only: bool) -> tuple[str, dict, list]:
+    """List, create and revoke tokens, and read the guide, for the signed-in page. The caller must have checked the
+    browser sign-in; API tokens don't work here. Same return value as handle()."""
+    route = (environ.get("REQUEST_METHOD", "GET").upper(), environ.get("PATH_INFO", ""))
+    try:
+        if not _from_the_page(environ, local_only):
+            raise ApiError("403 Forbidden", "Open the tracker page to manage the API.")
+        if route == ("GET", "/api/docs"):
+            try:
+                return "200 OK", {"markdown": DOCS.read_text(encoding="utf-8")}, []
+            except FileNotFoundError:
+                raise ApiError("404 Not Found", "The guide (docs/api.md) isn't installed with this tracker.") from None
+        if route == ("GET", "/api/tokens"):
+            use = _load_use(data_dir)
+            return "200 OK", {
+                "tokens": [{"name": t["name"], "scope": t["scope"], "created": t["created"], "last_used": use.get(t["sha256"])}
+                           for t in load_tokens(data_dir)],
+                "local_url": f"http://localhost:{environ.get('SERVER_PORT', '8000')}{PREFIX}",
+            }, []
+        if route == ("POST", "/api/tokens"):
+            name = _json_body(environ)["name"]
+            try:
+                return "201 Created", {"name": name.strip(), "token": create_token(data_dir, name)}, []
+            except ValueError as e:
+                raise ApiError("422 Unprocessable Entity", str(e)) from None
+        if route == ("POST", "/api/tokens/revoke"):
+            name = _json_body(environ)["name"]
+            if not revoke_token(data_dir, name):
+                raise ApiError("404 Not Found", f'"{name}" is already gone.')
+            return "200 OK", {"revoked": name}, []
+        raise ApiError("404 Not Found", "Not found.")
     except ApiError as e:
         return e.status, {"error": e.message}, e.headers

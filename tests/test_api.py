@@ -1,4 +1,5 @@
 """Tests for the read-only API (/api/v1). Synthetic data, in the page's real schema taken from index.html."""
+import base64
 import json
 import os
 import re
@@ -105,6 +106,57 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.get("/api/v1", token=extra)[0], 401)
         self.assertEqual(self.get("/api/v1")[0], 200)
 
+    def page(self, path, body=None, **headers):
+        """A request the way the tracker page sends it: browser sign-in plus the X-Tracker header."""
+        headers = {"Authorization": "Basic " + base64.b64encode(b"tracker:test-password").decode(), "X-Tracker": "1",
+                   "Content-Type": "application/json", **{k.replace("_", "-"): v for k, v in headers.items()}}
+        r = urllib.request.Request(self.base + path, method="GET" if body is None else "POST",
+                                   data=None if body is None else json.dumps(body).encode(),
+                                   headers={k: v for k, v in headers.items() if v})
+        try:
+            with urllib.request.urlopen(r, timeout=10) as resp:
+                return resp.status, json.loads(resp.read())
+        except urllib.error.HTTPError as e:
+            data = e.read()
+            return e.code, json.loads(data) if e.headers["Content-Type"] == "application/json" else data
+
+    def test_page_manages_tokens(self):
+        status, made = self.page("/api/tokens", {"name": " Page app "})
+        self.assertEqual((status, made["name"]), (201, "Page app"))
+
+        def listed():
+            return {t["name"]: t for t in self.page("/api/tokens")[1]["tokens"]}
+        self.assertIsNone(listed()["Page app"]["last_used"])
+        self.assertEqual(self.get("/api/v1", token=made["token"])[0], 200)
+        self.assertTrue(listed()["Page app"]["last_used"])
+        everything = json.dumps(self.page("/api/tokens")[1])
+        self.assertNotIn(made["token"], everything)
+        self.assertNotIn("sha256", everything)
+        self.assertEqual(self.page("/api/tokens", {"name": "Page app"})[0], 422)        # names are unique
+        self.assertEqual(self.page("/api/tokens", {"name": "  "})[0], 422)
+        self.assertEqual(self.page("/api/tokens", {"name": "x" * 61})[0], 422)
+        self.assertEqual(self.page("/api/tokens", {"name": ["x"]})[0], 400)
+        self.assertEqual(self.page("/api/tokens/revoke", {"name": "Page app"})[0], 200)
+        self.assertEqual(self.page("/api/tokens/revoke", {"name": "Page app"})[0], 404)
+        self.assertEqual(self.get("/api/v1", token=made["token"])[0], 401)
+        self.assertIn("# Reconciliation Tracker API v1", self.page("/api/docs")[1]["markdown"])
+
+    def test_only_the_signed_in_page_manages_tokens(self):
+        before = (self.data / api.TOKEN_FILE).read_text()
+        for path, body in [("/api/tokens", None), ("/api/tokens", {"name": "sneaky"}), ("/api/tokens/revoke", {"name": "test app"}),
+                           ("/api/docs", None)]:
+            self.assertEqual(self.page(path, body, Authorization=None)[0], 401, path)
+            self.assertEqual(self.page(path, body, Authorization=f"Bearer {self.token}")[0], 401, path)   # an API token
+            self.assertEqual(self.page(path, body, X_Tracker=None)[0], 403, path)                         # another site's form
+            self.assertEqual(self.page(path, body, Sec_Fetch_Site="cross-site")[0], 403, path)
+        # A browser asks before letting another site send X-Tracker; the answer must not allow it.
+        r = urllib.request.Request(self.base + "/api/tokens", method="OPTIONS", headers={"Origin": "https://evil.example"})
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(r, timeout=10)
+        self.assertIsNone(e.exception.headers["Access-Control-Allow-Origin"])
+        e.exception.close()
+        self.assertEqual((self.data / api.TOKEN_FILE).read_text(), before)
+
     def test_read_only(self):
         before = (self.data / "tracker.db").read_bytes()
         for method in ("POST", "PUT", "PATCH", "DELETE"):
@@ -163,6 +215,14 @@ class ApiUnitTest(unittest.TestCase):
         self.assertEqual(state("entered_no_scan", "received", "bank_ok"), "needs_scan")
         self.assertEqual(state("entered", "entered", "bank"), "needs_review")
         self.assertEqual(state("entered", "not_received", has_gl=False), "done")
+
+    def test_without_a_password_only_local_addresses_manage_tokens(self):
+        with tempfile.TemporaryDirectory() as d:
+            def status(host):
+                env = {"PATH_INFO": "/api/tokens", "HTTP_X_TRACKER": "1", "HTTP_HOST": host}
+                return api.manage(env, data_dir=Path(d), local_only=True)[0][:3]
+            self.assertEqual([status(h) for h in ("localhost:8000", "127.0.0.1:8000", "[::1]:8000")], ["200"] * 3)
+            self.assertEqual([status(h) for h in ("evil.example:8000", "localhost.evil.example", "", "[bad")], ["403"] * 4)
 
     def test_missing_or_old_database(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(api, "_authorized", return_value=True):
