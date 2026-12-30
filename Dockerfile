@@ -3,7 +3,7 @@
 FROM python:3.12-slim
 
 WORKDIR /app
-COPY app.py index.html ./
+COPY app.py api.py index.html ./
 
 # Put the database on a persistent volume mounted at /data.
 ENV TRACKER_DATA_DIR=/data \

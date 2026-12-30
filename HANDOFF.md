@@ -28,6 +28,7 @@ It started as a Gemini-generated single HTML page. It's now a small app in the G
 ```
 index.html         The whole app (~4,900 lines, one inline <script>). Runs SQLite in the browser via sql.js.
 app.py             Python standard-library WSGI server: serves the page and stores the database file. No pip packages.
+api.py             Read-only /api/v1 for other apps (see docs/api.md). app.py calls it; it never imports app.py.
 updater.py         Runs app.py, restarts it if it crashes, pulls new commits from GitHub once CI passes, then restarts.
 start-tracker.bat  Windows launcher (runs updater.py). The owner starts the tracker with this.
 fun/3dfun.html     A just-for-fun three.js page at /3dfun. Independent; delete fun/ and the marked block in app.py to remove it.
@@ -147,7 +148,7 @@ On load, `migrate()` and `ensureColumn` upgrade older files automatically.
 
 ### Future API for other apps (the bookkeeping app first)
 
-The goal is that other apps use the tracker's data **without being tied to it**. Each app runs and deploys on its own and only depends on a documented, versioned HTTP API. Nothing is built yet. Suggested direction:
+The goal is that other apps use the tracker's data **without being tied to it**. Each app runs and deploys on its own and only depends on a documented, versioned HTTP API. **Step one is built:** the read-only `/api/v1` in `api.py`, described in `docs/api.md`, covers clients, accounts and periods with a hashed Bearer token per app (`python app.py --new-token NAME`). Its status rules are Python twins of `recKind()`, `balanceInfo()`, `yearAcc()`, `isActiveMonth()` and `closeDate()` in `index.html`; change both together. If `SCHEMA_VERSION` goes up and the API needs the new columns, raise `MIN_SCHEMA` too. Check registers, payroll and writes are still to do. The original plan:
 
 1. **The server reads the data itself.** Today `app.py` only stores the file. An API means `app.py` opens `data/tracker.db` with Python's `sqlite3`, read-only to start.
 2. **Start with read-only, versioned endpoints**, keyed by `uuid`:

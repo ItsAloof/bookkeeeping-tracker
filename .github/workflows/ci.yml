@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Compile
-        run: python -m py_compile app.py updater.py
+        run: python -m py_compile app.py api.py updater.py
       - name: Server tests
         run: python -m unittest discover -s tests -v
       - name: Check the page's JavaScript parses
