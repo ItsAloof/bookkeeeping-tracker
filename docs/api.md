@@ -237,7 +237,9 @@ slow, be reset or return 502, so retry a few times with a short pause.
 
 ## For the tracker's owner: tokens
 
-Give each app its own token. In the tracker's folder on the PC that runs it (Windows commands; elsewhere use `python` instead of `py -3`):
+Give each app its own token. In the tracker, open **File → API for other apps** to create, test and revoke them (the page calls
+them keys). The same from
+the command line, in the tracker's folder on the PC that runs it (Windows commands; elsewhere use `python` instead of `py -3`):
 
 ```bash
 py -3 app.py --new-token "bookkeeping app"
