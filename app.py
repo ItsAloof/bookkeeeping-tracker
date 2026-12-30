@@ -353,6 +353,9 @@ def application(environ, start_response):
             new = etag_of(data)
         return json_response(start_response, "200 OK", {"etag": new}, [("ETag", new)])
 
+    if path == "/api/docs" or path == "/api/tokens" or path.startswith("/api/tokens/"):   # the page's API section
+        return json_response(start_response, *api.manage(environ, data_dir=DATA_DIR, local_only=not PASSWORD))
+
     if path == "/api/backups" and method == "GET":
         files = sorted(BACKUP_DIR.glob("tracker-*.db"), reverse=True) if BACKUP_DIR.exists() else []
         return json_response(start_response, "200 OK", [{"name": f.name, "size": f.stat().st_size} for f in files])

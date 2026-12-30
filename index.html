@@ -583,6 +583,43 @@
     .tpl-actions { flex-basis: 100%; flex-wrap: wrap; }
     .tpl-intro { flex-direction: column; }
   }
+  /* API section */
+  .api-page { max-width: 900px; }
+  .api-box { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); padding: 16px 18px; margin-bottom: 16px; }
+  .api-box h3 { margin: 0 0 4px; font-size: 15px; }
+  .api-form { display: flex; gap: 8px; margin-top: 10px; max-width: 520px; }
+  .api-err { color: var(--danger); font-size: 13px; }
+  .api-err:not(:empty) { margin-top: 8px; }
+  .api-new { border: 1px solid var(--ok); background: var(--ok-weak); border-radius: 8px; padding: 12px 14px; margin-top: 12px; }
+  .api-new .input { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; background: var(--surface); }
+  .api-copy { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+  .api-copy .input { flex: 1 1 260px; width: auto; min-width: 0; }
+  .api-key { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .api-key > div { flex: 1; min-width: 0; }
+  .api-key b { overflow-wrap: anywhere; }
+  .api-urls { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 12px; align-items: center; margin-top: 10px; font-size: 13px; }
+  .api-urls code { overflow-wrap: anywhere; }
+  .api-toc { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 12px 0 0; font-size: 13px; }
+  .md { line-height: 1.55; }
+  .md h1 { font-size: 21px; margin: 0 0 10px; }
+  .md h2 { font-size: 17px; margin: 28px 0 8px; padding-top: 16px; border-top: 1px solid var(--border); }
+  .md h3 { font-size: 14px; margin: 22px 0 6px; }
+  .md code { font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--surface-3); border-radius: 4px; padding: 1px 5px; overflow-wrap: anywhere; }
+  .md pre { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; overflow-x: auto; }
+  .md pre code { background: none; padding: 0; overflow-wrap: normal; }
+  .md-table { overflow-x: auto; margin: 10px 0; }
+  .md table { border-collapse: collapse; font-size: 13px; }
+  .md th, .md td { text-align: left; vertical-align: top; padding: 6px 10px; border: 1px solid var(--border); }
+  .md th:not(:empty) { background: var(--surface-2); }
+  .md li { margin: 3px 0; }
+  @media (max-width: 700px) {
+    .layout:has(#apiPage) { flex-direction: column; }   /* the client list goes on top instead of squeezing the page */
+    .layout:has(#apiPage) .sidebar { width: 100%; max-height: 210px; border-right: none; border-bottom: 1px solid var(--border); }
+    .layout:has(#apiPage) .sidebar-foot { display: none; }
+    .api-page { padding: 16px 12px 40px; }
+    .api-urls { grid-template-columns: 1fr auto; }
+    .api-urls > span { grid-column: 1 / -1; margin-bottom: -6px; }
+  }
   .beta-badge { font-size: 10px; font-weight: 800; letter-spacing: .06em; padding: 2px 8px; border-radius: 999px; background: var(--warn-weak); color: var(--warn); border: 1px solid var(--warn); }
   .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; font-size: 13px; z-index: 200; box-shadow: var(--shadow-lg); display: flex; gap: 12px; align-items: center; }
   .toast button { background: none; border: none; color: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; }
@@ -658,6 +695,7 @@
       <button data-action="csv-import">📥 Import CSV (merge)…</button>
       <hr>
       <button data-action="settings">⚙️ Settings</button>
+      <button data-action="api-open" id="apiMenuItem" class="hidden">🔌 API for other apps</button>
       <button data-action="theme">🌓 Toggle light / dark</button>
       <button data-action="samples">✨ Add sample clients</button>
       <button data-action="sign-out" id="signOutBtn" class="hidden">🚪 Sign out</button>
@@ -2207,12 +2245,12 @@ function renderSidebar() {
   const map = periodMap(ui.year);
   const term = ui.search.trim().toLowerCase();
   const clients = getClients(ui.showArchived).filter(c => !term || c.name.toLowerCase().includes(term));
-  let html = `<button class="client-item ${ui.clientId == null ? 'active' : ''}" data-action="open-overview">
+  let html = `<button class="client-item ${ui.clientId == null && !ui.view ? 'active' : ''}" data-action="open-overview">
     <div class="ci-top"><span class="ci-name">📊 All clients</span></div></button>`;
   if (!clients.length) html += `<div class="muted" style="padding:14px 10px;font-size:13px">${term ? 'No clients match.' : 'No clients yet.'}</div>`;
   clients.forEach(c => {
     const s = clientStats(c.id, map, ui.year);
-    html += `<button class="client-item ${c.id === ui.clientId ? 'active' : ''} ${c.archived ? 'archived' : ''}" data-action="open-client" data-id="${c.id}">
+    html += `<button class="client-item ${c.id === ui.clientId && !ui.view ? 'active' : ''} ${c.archived ? 'archived' : ''}" data-action="open-client" data-id="${c.id}">
       <div class="ci-top"><span class="ci-name">${esc(c.name)}</span>${badgeHTML(s)}</div>
       <div class="ci-sub">${progressHTML(s, 'sm')}</div>
     </button>`;
@@ -2221,6 +2259,8 @@ function renderSidebar() {
 }
 function renderMain() {
   const main = $('main');
+  // The API section doesn't show tracker data, so leave it alone (it may hold a key that can't be shown again)
+  if (ui.view === 'api') { if (!$('apiPage')) apiPage(); return; }
   const st = main.scrollTop, sl = main.scrollLeft;
   main.innerHTML = ui.clientId == null ? overviewHTML() : clientHTML(ui.clientId);
   main.scrollTop = st; main.scrollLeft = sl;
@@ -2598,7 +2638,9 @@ async function showWelcome(errorMsg = '') {
 }
 function start() {
   setChrome(true);
+  ui.view = null;
   const srv = storageMode === 'server';
+  $('apiMenuItem').classList.toggle('hidden', !srv);   // the API is part of the server
   const nb = document.querySelector('#fileMenu [data-action="db-new"]'), ob = document.querySelector('#fileMenu [data-action="db-open"]');
   if (nb) nb.textContent = srv ? '🆕 Start over with an empty database…' : '🆕 New database file…';
   if (ob) ob.textContent = srv ? '📤 Upload a .db to the server (replace)…' : '📂 Open database file…';
@@ -2847,7 +2889,7 @@ function saveClientFromModal(clientId) {
     newId = insertClient({ name, notes, start_ym: startYm });
     accounts.forEach(a => insertAccount({ ...a, client_id: newId }));
   });
-  if (newId) { ui.clientId = newId; render(); if (wantsPayroll) payrollSetupModal(newId); }
+  if (newId) { ui.view = null; ui.clientId = newId; render(); if (wantsPayroll) payrollSetupModal(newId); }
 }
 
 /* ---------- Add / edit account ---------- */
@@ -3503,6 +3545,164 @@ function settingsModal() {
       <div class="hint">Database schema version ${esc(getSetting('schema_version'))}. ${storageMode === 'server' ? 'Saving to the tracker server (it keeps rolling backups in its data/backups folder).' : storageMode === 'file' ? `Saving to <b>${esc(fileHandle.name)}</b>.` : 'Saving to browser storage only.'}</div>`,
     footer: `<button class="btn" data-action="modal-close">Cancel</button><button class="btn primary" data-action="settings-save">Save</button>`
   });
+}
+
+/* =====================================================================
+   API section: keys for other apps, and the guide (docs/api.md). Only in server mode.
+   ===================================================================== */
+let apiDocs = '';
+/** A request that manages the API. X-Tracker proves to the server that this page sent it, not another site. */
+async function apiCall(path, body) {
+  let r;
+  try {
+    r = await withTimeout(fetch(path, { cache: 'no-store', method: body ? 'POST' : 'GET', body: body && JSON.stringify(body),
+      headers: { 'X-Tracker': '1', ...(body ? { 'Content-Type': 'application/json' } : {}) } }), 15000, 'request');
+  } catch (e) { console.warn(e); throw new Error('Can’t reach the tracker server right now.'); }
+  if (r.status === 401) { await signInNeeded(r); throw new Error('Sign in, then try again.'); }
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j) throw new Error((j && j.error) || `Server returned ${r.status}`);
+  return j;
+}
+async function copyText(text, done) {
+  let ok = false;
+  try { await withTimeout(navigator.clipboard.writeText(text), 1500, 'clipboard'); ok = true; }
+  catch {   // not available on plain http addresses
+    const t = document.createElement('textarea');
+    t.value = text; t.style.cssText = 'position:fixed;opacity:0';
+    document.body.appendChild(t); t.select();
+    try { ok = document.execCommand('copy'); } catch {}
+    t.remove();
+  }
+  toast(ok ? done : 'Couldn’t reach the clipboard. Select the text and press Ctrl+C.');
+}
+function apiPage() {
+  $('main').innerHTML = `<div class="main-inner api-page" id="apiPage">
+    <div class="client-head"><div><h2>API for other apps</h2>
+      <div class="client-notes">Lets your other apps read clients, accounts, and monthly statuses and balances. It can’t change anything in the tracker.</div></div></div>
+    <div class="tabs"><button class="tab" data-action="api-tab" data-tab="keys">Keys</button><button class="tab" data-action="api-tab" data-tab="docs">Documentation</button></div>
+    <div id="apiKeys">
+      <div class="api-box"><h3>New key</h3>
+        <div class="muted">Give each app its own key, so you can revoke one without affecting the others.</div>
+        <form class="api-form" id="apiForm"><input class="input" id="apiName" maxlength="60" placeholder="Name of the app, e.g. OCR-AI" aria-label="Name of the app" autocomplete="off"><button class="btn primary" id="apiCreate">Create key</button></form>
+        <div class="api-err" id="apiErr" role="alert"></div><div id="apiNew"></div></div>
+      <div class="api-box"><h3>Keys</h3><div id="apiList" class="muted">Loading…</div></div>
+      <div class="api-box"><h3>Address</h3><div class="muted">Apps need this address together with their key.</div><div class="api-urls" id="apiUrls"></div></div>
+    </div>
+    <div id="apiDocs"></div></div>`;
+  $('apiForm').addEventListener('submit', ev => { ev.preventDefault(); apiCreateKey(); });
+  apiShowTab('keys');
+}
+function apiShowTab(tab) {
+  document.querySelectorAll('#apiPage .tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  $('apiKeys').classList.toggle('hidden', tab !== 'keys');
+  $('apiDocs').classList.toggle('hidden', tab !== 'docs');
+  return tab === 'keys' ? apiLoadKeys() : apiLoadDocs();
+}
+const apiRetryHTML = (e, tab) => `<span class="api-err">${esc(e.message)}</span> <button class="btn sm" data-action="api-retry" data-tab="${tab}">Try again</button>`;
+async function apiLoadKeys() {
+  let j;
+  try { j = await apiCall('api/tokens'); }
+  catch (e) { if ($('apiList')) $('apiList').innerHTML = apiRetryHTML(e, 'keys'); return; }
+  if (!$('apiList')) return;   // left the section meanwhile
+  const date = iso => new Date(iso).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
+  const used = t => (t.last_used ? `last used ${date(t.last_used)}, ${new Date(t.last_used).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'not used yet');
+  $('apiList').classList.toggle('muted', !j.tokens.length);
+  $('apiList').innerHTML = j.tokens.map(t => `<div class="api-key"><div><b>${esc(t.name)}</b> <span class="pill plain">${t.scope === 'read' ? 'Read only' : esc(t.scope)}</span>
+      <div class="hint">Created ${esc(date(t.created + 'T12:00'))} · ${esc(used(t))}</div></div>
+      <button class="btn sm danger" data-action="api-revoke" data-name="${esc(t.name)}">Revoke</button></div>`).join('')
+    || 'No keys yet. Until you create one, the API refuses every request.';
+  const here = new URL('api/v1', location.href).href, local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  const row = (label, id, url) => `<span class="muted">${label}</span><code id="${id}">${esc(url)}</code><button class="btn sm" data-action="api-copy" data-from="${id}" data-done="Address copied.">Copy</button>`;
+  $('apiUrls').innerHTML = row('Apps on the tracker’s PC', 'apiUrlLocal', local ? here : j.local_url) + (local ? '' : row('Apps anywhere else', 'apiUrlHere', here));
+}
+async function apiCreateKey() {
+  const name = $('apiName').value.trim();
+  $('apiErr').textContent = '';
+  if (!name) { $('apiErr').textContent = 'Enter a name first.'; return $('apiName').focus(); }
+  if ($('apiNewToken') && !confirm('The key shown below disappears when you create another one. Have you copied it?')) return;
+  $('apiCreate').disabled = true;
+  try {
+    const j = await apiCall('api/tokens', { name });
+    if (!$('apiNew')) return toast(`Left before the key for ${name} was shown. Revoke it and create a new one.`, null, null, 9000);
+    $('apiName').value = '';
+    $('apiNew').innerHTML = `<div class="api-new" data-name="${esc(j.name)}"><b>Key for ${esc(j.name)}</b>
+      <div>Copy it now. It’s shown only this once.</div>
+      <div class="api-copy"><input class="input" id="apiNewToken" readonly aria-label="New key" value="${esc(j.token)}">
+        <button class="btn primary" data-action="api-copy" data-from="apiNewToken" data-done="Key copied.">Copy key</button><button class="btn" data-action="api-test">Test</button></div>
+      <div class="hint" id="apiTestNote" role="status">Treat it like a password: anyone who has it can read your client data.</div></div>`;
+    $('apiNewToken').select();
+  } catch (e) { if ($('apiErr')) $('apiErr').textContent = e.message; }
+  finally { if ($('apiCreate')) $('apiCreate').disabled = false; }
+  if ($('apiList')) return apiLoadKeys();
+}
+/** Calls the API the way another app would, with the new key. */
+async function apiTest() {
+  const headers = { Authorization: `Bearer ${$('apiNewToken').value}` }, note = msg => { if ($('apiTestNote')) $('apiTestNote').textContent = msg; };
+  note('Testing…');
+  try {
+    const r = await withTimeout(fetch('api/v1/clients', { headers, cache: 'no-store' }), 15000, 'test');
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error);
+    note(`✓ It works: the key can read ${j.clients.length} client${j.clients.length === 1 ? '' : 's'}.`);
+  } catch (e) { return note(`The test failed: ${e.message}`); }
+  return apiLoadKeys();
+}
+async function apiRevoke(name) {
+  if (!confirm(`Revoke the key for "${name}"?\n\nThe app using it stops getting data right away. This can’t be undone, but you can create a new key.`)) return;
+  await apiCall('api/tokens/revoke', { name });
+  const shown = document.querySelector('.api-new');
+  if (shown && shown.dataset.name === name) shown.remove();
+  toast(`Revoked the key for ${name}.`);
+  if ($('apiList')) return apiLoadKeys();
+}
+async function apiLoadDocs() {
+  if (!apiDocs) {
+    $('apiDocs').innerHTML = '<div class="api-box muted">Loading…</div>';
+    try { apiDocs = (await apiCall('api/docs')).markdown; }
+    catch (e) { if ($('apiDocs')) $('apiDocs').innerHTML = `<div class="api-box">${apiRetryHTML(e, 'docs')}</div>`; return; }
+    if (!$('apiDocs')) return;
+  }
+  const { html, toc } = mdToHtml(apiDocs);
+  $('apiDocs').innerHTML = `<div class="api-box"><div class="api-copy" style="margin:0"><span class="muted" style="flex:1 1 260px">This guide is complete on its own, so you can hand it to another developer or AI.</span>
+      <button class="btn sm" data-action="api-copy-docs">📋 Copy guide</button><button class="btn sm" data-action="api-download-docs">⬇ Download</button></div>
+      <div class="api-toc">${toc.map(([id, t]) => `<button class="link" data-action="api-jump" data-to="${id}">${t}</button>`).join('')}</div></div>
+    <div class="api-box md">${html}</div>`;
+}
+/** Just enough Markdown for docs/api.md: headings, paragraphs, flat lists, tables, code blocks, **bold** and `code`. */
+function mdToHtml(md) {
+  const inline = s => esc(s).split(/(`[^`]+`)/).map(p => (/^`.+`$/.test(p) ? `<code>${p.slice(1, -1)}</code>` : p)).join('')
+    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  const cells = l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => inline(c.trim()));
+  const lines = md.replace(/\r/g, '').split('\n'), out = [], toc = [];
+  const special = /^(#{1,3} |```|\||- )/;
+  for (let i = 0; i < lines.length;) {
+    const l = lines[i];
+    let m;
+    if (!l.trim()) i++;
+    else if (l.startsWith('```')) {
+      const code = [];
+      for (i++; i < lines.length && !lines[i].startsWith('```'); i++) code.push(lines[i]);
+      i++; out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`);
+    } else if ((m = l.match(/^(#{1,3}) (.*)/))) {
+      const id = `md${i}`, n = m[1].length;
+      if (n === 2) toc.push([id, inline(m[2])]);
+      out.push(`<h${n} id="${id}">${inline(m[2])}</h${n}>`); i++;
+    } else if (l.startsWith('|')) {
+      const rows = [];
+      for (; i < lines.length && lines[i].startsWith('|'); i++) rows.push(cells(lines[i]));
+      out.push(`<div class="md-table"><table><thead><tr>${rows[0].map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows.slice(2).map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
+    } else {
+      const list = l.startsWith('- '), items = [];
+      do {
+        if (list && lines[i].startsWith('- ')) items.push(lines[i].slice(2));
+        else if (items.length) items[items.length - 1] += ' ' + lines[i].trim();   // a wrapped line
+        else items.push(lines[i]);
+        i++;
+      } while (i < lines.length && lines[i].trim() && (!special.test(lines[i]) || (list && lines[i].startsWith('- '))));
+      out.push(list ? `<ul>${items.map(t => `<li>${inline(t)}</li>`).join('')}</ul>` : `<p>${inline(items[0])}</p>`);
+    }
+  }
+  return { html: out.join('\n'), toc };
 }
 
 /* =====================================================================
@@ -5297,14 +5497,23 @@ async function handleAction(action, el, ev) {
       mutate('Change settings', () => { if (v >= 1) setSetting('stale_months', v); setSetting('report_profile', JSON.stringify(prof)); setSetting('beta', beta); });
       return;
     }
+    case 'api-open': ui.view = 'api'; $('main').innerHTML = ''; $('main').scrollTop = 0; return render();
+    case 'api-tab': return apiShowTab(el.dataset.tab);
+    case 'api-retry': return apiShowTab(el.dataset.tab);
+    case 'api-revoke': return apiRevoke(el.dataset.name);
+    case 'api-test': return apiTest();
+    case 'api-copy': return copyText($(el.dataset.from).value ?? $(el.dataset.from).textContent, el.dataset.done);
+    case 'api-copy-docs': return copyText(apiDocs, 'Guide copied.');
+    case 'api-download-docs': return downloadBlob(new Blob([apiDocs], { type: 'text/markdown' }), 'tracker-api.md');
+    case 'api-jump': return $(el.dataset.to).scrollIntoView();
     case 'undo': return undo();
     case 'r2-manage': closeModal(); return r2ManageModal(null);
     case 'year-prev': case 'year-next': case 'year-today':
       ui.year = action === 'year-today' ? TODAY_YEAR : ui.year + (action === 'year-prev' ? -1 : 1);
       LS.set('rt.year', ui.year); return render();
     case 'mode': if (progressMode() !== el.dataset.mode) mutate('Change progress mode', () => setSetting('progress_mode', el.dataset.mode)); return;
-    case 'open-overview': ui.clientId = null; return render();
-    case 'open-client': ui.clientId = +el.dataset.id; $('main').scrollTop = 0; return render();
+    case 'open-overview': ui.view = null; ui.clientId = null; return render();
+    case 'open-client': ui.view = null; ui.clientId = +el.dataset.id; $('main').scrollTop = 0; return render();
     case 'client-new': return db && clientModal();
     case 'client-edit': return clientModal(ui.clientId);
     case 'client-save': return saveClientFromModal(el.dataset.id ? +el.dataset.id : null);
