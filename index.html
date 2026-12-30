@@ -261,14 +261,18 @@
 
   /* Modal */
   /* "Sign in again" window: covers the page like login.html, which it matches */
-  .signin { width: calc(100% - 40px); max-width: 380px; padding: 32px; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 14px; box-shadow: var(--shadow-lg); font-size: 15px; }
-  .signin::backdrop { background: var(--bg); }
-  .signin h2 { margin: 0 0 4px; font-size: 21px; }
-  .signin p { margin: 0 0 22px; color: var(--muted); }
-  .signin label { display: block; margin: 0 0 6px; font-size: 13px; font-weight: 600; }
-  .signin input { width: 100%; margin: 0 0 16px; padding: 10px 12px; font-size: 16px; background: var(--bg); border: 1px solid var(--border-strong); border-radius: 8px; }
-  .signin .btn { font-size: 15px; width: 100%; margin-top: 6px; padding: 11px; justify-content: center; font-weight: 600; }
-  .signin .rep-bad { margin: 0 0 16px; }
+  .signin { --surface: #fff; --field: #fff; --text: #18191d; --muted: #626978; --border: #d5d8e0; --primary: #5566e8; --primary-hover: #4555d6; width: calc(100% - 40px); max-width: 360px; padding: 26px 24px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 8px 24px rgba(16,24,40,.08); font-size: 15px; line-height: 1.45; }
+  [data-theme="dark"] .signin { --surface: #202228; --field: #18191d; --text: #edeff3; --muted: #999fac; --border: #323541; --primary: #6a7af2; --primary-hover: #7d8bf5; box-shadow: 0 8px 24px rgba(0,0,0,.2); }
+  .signin::backdrop { background: #f4f5f8; }
+  [data-theme="dark"] .signin::backdrop { background: #18191d; }
+  .signin h2 { margin: 0 0 4px; font-size: 20px; line-height: 30px; }
+  .signin p { margin: 0 0 18px; color: var(--muted); font-size: 14px; line-height: 20px; }
+  .signin label { display: block; margin: 0 0 4px; font-size: 13px; line-height: 18px; font-weight: 600; }
+  .signin input { width: 100%; min-height: 42px; margin: 0 0 14px; padding: 8px 11px; background: var(--field); border: 1px solid var(--border); border-radius: 8px; }
+  .signin input:focus-visible { outline: 2px solid var(--primary); outline-offset: -1px; }
+  .signin .btn { width: 100%; min-height: 42px; margin-top: 4px; justify-content: center; font-size: 15px; font-weight: 600; }
+  .signin .rep-bad { margin: 0 0 14px; padding: 9px 11px; border-left: 0; border-radius: 8px; font-size: 14px; font-weight: 400; }
+  @media (pointer: coarse) { .signin input { font-size: 16px; } }
   .modal-overlay { position: fixed; inset: 0; background: rgba(10,14,22,.55); display: flex; align-items: center; justify-content: center; z-index: 100; padding: 20px; }
   .modal { position: relative; background: var(--surface); width: 100%; max-width: 560px; border-radius: 12px; box-shadow: var(--shadow-lg); border: 1px solid var(--border); display: flex; flex-direction: column; max-height: 92vh; }
   .modal.wide { max-width: 880px; }
